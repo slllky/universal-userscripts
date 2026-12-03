@@ -26,7 +26,7 @@ Aseerr / slllky’s collection of **14 Tampermonkey scripts**, organized by what
 | Visual Effects | [Typing Flames](effects/typing-flames/) | 1.0.0 | [.user.js](effects/typing-flames/Typing-Flames.user.js) |
 | Visual Effects | [Typing Glitch](effects/typing-glitch/) | 1.0.1 | [.user.js](effects/typing-glitch/Typing-Glitch.user.js) |
 | Visual Effects | [Typing Hearts](effects/typing-hearts/) | 1.0.1 | [.user.js](effects/typing-hearts/Typing-Hearts.user.js) |
-| Visual Effects | [Universal Dark Mode & Custom Background](effects/universal-dark-mode-background/) | 1.0.0 | [.user.js](effects/universal-dark-mode-background/Universal-Dark-Mode-and-Custom-Background.user.js) · [ZIP](effects/universal-dark-mode-background/Universal-Dark-Mode-and-Custom-Background.zip) |
+| Visual Effects | [Universal Dark Mode & Custom Background](effects/universal-dark-mode-background/) | 1.1.0 | [.user.js](effects/universal-dark-mode-background/Universal-Dark-Mode-and-Custom-Background.user.js) · [ZIP](effects/universal-dark-mode-background/Universal-Dark-Mode-and-Custom-Background.zip) |
 | Browser Games | [Pokémon · Tampermonkey Edition](games/pokemon-tampermonkey-edition/) | 8.1.0 | [.user.js](games/pokemon-tampermonkey-edition/Pokemon-Tampermonkey-Edition.user.js) |
 | Browser Games | [Soccer Ball & Cleat Cursor](games/soccer-cleats/) | 1.1.0 | [.user.js](games/soccer-cleats/Soccer-Cleats.user.js) |
 
@@ -54,3 +54,5 @@ The import commit preserves all 11 original source files. The current Rengoku re
 The [manifest](manifest.json) records the current version and SHA-256 checksum of every script. The original collection’s checksums matched and all 11 JavaScript syntax checks passed during its import. RIFT 1.2.0 passes syntax and universal-domain checks; its 35 automated checks cover saves, game components, animation, view templates, illustrated rendering, pigment colors, and temporary wardrobe try-ons. See [RIFT’s validation notes](companions/rift/TESTING.md) for the live-browser checks that remain unverified. Browser gameplay and site compatibility were not tested as part of this upload.
 
 Ooo Crew 1.2.0 adds the Earl of Lemongrab, an inspection scene with Banana Guard, two new actions per returning companion, and update notifications. [Browse the sprite sheets](https://github.com/slllky/tampermonkey-art) or see [Ooo Crew’s validation notes](companions/ooo-crew/TESTING.md).
+
+Universal Dark Mode & Custom Background 1.1.0 adds saved GIF slideshows with uploads and HTTPS links, 1–120 second timing, individual slide durations, and playback controls. See its [installation and slideshow guide](effects/universal-dark-mode-background/).

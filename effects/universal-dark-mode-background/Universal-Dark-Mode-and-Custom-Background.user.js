@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Universal Dark Mode & Custom Background
 // @namespace    slllky.universal-appearance
-// @version      1.0.0
-// @description  A customizable dark palette and image/GIF background in one movable menu, with shared settings and a per-site pause switch.
+// @version      1.1.0
+// @description  A customizable dark palette and image/GIF backgrounds or slideshows, with shared settings and a per-site pause switch.
 // @author       slllky
 // @match        http://*/*
 // @match        https://*/*
@@ -20,12 +20,13 @@
     if (window.top !== window.self) return;
     if (document.contentType && !/^(text\/html|application\/xhtml\+xml)$/.test(document.contentType)) return;
 
-    const VERSION = '1.0.0';
+    const VERSION = '1.1.0';
     const HOST_ID = 'udb-tools';
     const PREFIX = 'slllky-appearance:v1:';
     const KEYS = {
         settings: PREFIX + 'settings',
         image: PREFIX + 'image',
+        slides: PREFIX + 'slides',
         presets: PREFIX + 'presets',
         position: PREFIX + 'position',
         site: PREFIX + 'site:' + location.hostname.toLowerCase()
@@ -70,7 +71,7 @@
     ];
     const DEFAULTS = {
         enabled: true, darkMode: true, mode: 'dark', colors: { ...COLORS },
-        background: { enabled: true, dim: 25, opacity: 85, fit: 'cover' },
+        background: { enabled: true, dim: 25, opacity: 85, fit: 'cover', mode: 'single', interval: 15, shuffle: false, playing: true },
         fontFamily: '', fontSize: '', smoothTransitions: true, transitionSpeed: 0.2,
         tintHue: 150, tintSat: 100
     };
@@ -111,7 +112,10 @@
             background: {
                 enabled: boolean(b.enabled, true), dim: number(b.dim, 25, 0, 90),
                 opacity: number(b.opacity, 85, 20, 100),
-                fit: ['cover', 'contain', 'repeat'].includes(b.fit) ? b.fit : 'cover'
+                fit: ['cover', 'contain', 'repeat'].includes(b.fit) ? b.fit : 'cover',
+                mode: b.mode === 'slideshow' ? 'slideshow' : 'single',
+                interval: Math.round(number(b.interval, 15, 1, 120)),
+                shuffle: boolean(b.shuffle, false), playing: boolean(b.playing, true)
             },
             fontFamily: cleanFont(s.fontFamily), fontSize: cleanFontSize(s.fontSize),
             smoothTransitions: boolean(s.smoothTransitions, true),
@@ -133,6 +137,38 @@
     function cleanImage(value) {
         const v = object(value), source = cleanSource(v.source);
         return { source, name: source ? String(v.name || 'Saved background').slice(0, 150) : '' };
+    }
+
+    function cleanSlides(value) {
+        if (!Array.isArray(value)) return [];
+        const seen = new Set(), result = [];
+        // Deliberately no item-count limit. Large image bytes live in separate keys.
+        for (const raw of value) {
+            const item = object(raw);
+            if (typeof item.id !== 'string' || !/^[a-z0-9_-]{1,80}$/i.test(item.id) || seen.has(item.id)) continue;
+            seen.add(item.id);
+            const seconds = number(item.seconds, null, 1, 120);
+            result.push({ id: item.id, name: String(item.name || 'Slideshow image').slice(0, 150), seconds: seconds === null ? null : Math.round(seconds) });
+        }
+        return result;
+    }
+
+    function checkImage(source) {
+        let image = new Image(), timer, cancel;
+        const promise = new Promise((resolve, reject) => {
+            const finish = error => {
+                clearTimeout(timer);
+                image.onload = image.onerror = null;
+                if (error) image.src = '';
+                image = null;
+                error ? reject(new Error(error)) : resolve();
+            };
+            cancel = () => { if (image) finish('cancelled'); };
+            image.onload = () => finish(); image.onerror = () => finish('load');
+            timer = setTimeout(() => finish('timeout'), 20000);
+            image.referrerPolicy = 'no-referrer'; image.src = source;
+        });
+        return { promise, cancel: () => cancel?.() };
     }
 
     function cleanPresets(value) {
@@ -639,7 +675,31 @@
         document.removeEventListener('load', onLoad, true);
     }
 
-    return { apply, refresh, destroy };
+    function setBackgroundSource(source) {
+        if (destroyed || !config) return;
+        const previous = config.background.source;
+        config = { ...config, background: { ...config.background, source } };
+        if (previous === source || !config.enabled || printing) return;
+        const root = document.documentElement, record = records.get(root);
+        const saved = record?.vars.get(variable('background-image'));
+        // Entering/leaving background mode changes panel transparency. A regular
+        // slide transition only needs to change the already-painted root image.
+        if (!previous || !source || !saved) { apply(config); return; }
+        silence(() => {
+            const dim = clamp(Number(config.background.dim) || 0, 0, 90) / 100;
+            const value = `linear-gradient(rgba(0,0,0,${dim}),rgba(0,0,0,${dim})),url(${JSON.stringify(source)})`;
+            root.style.setProperty(variable('background-image'), value);
+            saved.applied = root.style.getPropertyValue(variable('background-image'));
+            const fallback = record.fallback.get('background-image');
+            if (fallback) {
+                root.style.setProperty('background-image', value, 'important');
+                fallback.applied = root.style.getPropertyValue('background-image');
+            }
+            record.signature = '';
+        });
+    }
+
+    return { apply, refresh, destroy, setBackgroundSource };
 }
 
 
@@ -647,6 +707,11 @@
         if (document.getElementById(HOST_ID)) return;
         let settings = cleanSettings(read(KEYS.settings, DEFAULTS));
         let savedImage = cleanImage(read(KEYS.image, {}));
+        let slides = cleanSlides(read(KEYS.slides, []));
+        let currentSlideId = '', slideSource = '', slideTimer = 0, slideRequest = 0;
+        let slideCheck = null, slideLoading = false, slidePrinting = false, pageSuspended = false;
+        let slideImportRevision = 0, slideImportCancel = null, importingSlides = false;
+        let pendingSlideImports = [], renderedSlides = '';
         let presets = cleanPresets(read(KEYS.presets, []));
         let sitePaused = Boolean(object(read(KEYS.site, {})).paused);
         let position = read(KEYS.position, null);
@@ -669,8 +734,8 @@
             <style>
                 :host::before,:host::after{content:none!important;display:none!important}
                 *{box-sizing:border-box} [hidden]{display:none!important}
-                button,input,select{font:inherit} button{cursor:pointer} button:disabled,input:disabled,select:disabled{opacity:.5;cursor:default}
-                button,input,select{accent-color:#bc9cff} button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #d3bdff;outline-offset:3px}
+                button,input,select,textarea{font:inherit} button{cursor:pointer} button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.5;cursor:default}
+                button,input,select,textarea{accent-color:#bc9cff} button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #d3bdff;outline-offset:3px}
                 #orb{position:fixed;width:44px;height:44px;padding:10px;display:grid;place-items:center;border-radius:50%;border:1px solid #c3a5ff;background:linear-gradient(130deg,#211c35,#66438e,#211c35);background-size:220% 220%;color:#f7f2ff;box-shadow:0 4px 18px #0007,0 0 13px #ad7cea55;pointer-events:auto;touch-action:none;user-select:none;cursor:grab;animation:shimmer 6s ease-in-out infinite}
                 #orb:active{cursor:grabbing} #orb.paused{border-color:#7c8595;opacity:.7;animation:none}
                 #orb svg{width:22px;height:22px;pointer-events:none} @keyframes shimmer{50%{background-position:100% 100%;box-shadow:0 4px 18px #0007,0 0 19px #c19bf580}}
@@ -686,7 +751,14 @@
                 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;cursor:pointer}
                 .toggle input{width:17px;height:17px;flex:none;margin:0} .toggle small{display:block;color:#b6aac6;font-size:10px;margin-top:0}
                 label.field{display:block;margin:12px 0 5px;font-weight:600;font-size:12px}
-                select,input[type=text],input[type=url]{width:100%;border:1px solid #645574;border-radius:8px;padding:8px 9px;color:#f5efff;background:#2b2538;min-width:0}
+                select,input[type=text],input[type=url],input[type=number],textarea{width:100%;border:1px solid #645574;border-radius:8px;padding:8px 9px;color:#f5efff;background:#2b2538;min-width:0}
+                textarea{resize:vertical;min-height:76px} #background-mode-tabs{display:flex;gap:5px;padding:4px;background:#100e18;border:1px solid #40354e;border-radius:10px;margin:10px 0}
+                #slideshow-list{padding:0;margin:12px 0;list-style:none;max-height:300px;overflow:auto;scrollbar-width:thin}
+                .slide-item{padding:10px;margin:8px 0;border:1px solid #4b3b5b;border-radius:10px;background:#211b2d}
+                .slide-item.is-current{border-color:#b795df;background:#2b203c}.slide-name{font-weight:600;overflow-wrap:anywhere;font-size:12px}
+                .slide-controls{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:8px}.slide-controls button.action{padding:5px 8px}
+                .slide-duration{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:11px}.slide-duration input{width:85px;padding:5px 7px}
+                #slideshow-current{color:#d8c4ed;font-size:11px;overflow-wrap:anywhere;margin:10px 0 4px} #slideshow-preview{width:100%;height:110px;object-fit:cover;border-radius:9px;border:1px solid #493b58;background:#100e18}
                 input[type=range],input[type=file]{width:100%;margin:3px 0} input[type=file]{font-size:11px;padding:5px 0}
                 button.action{padding:7px 10px;border:1px solid #806399;border-radius:8px;background:#40304f;color:#f5edff;font-size:12px}
                 button.action:hover{background:#543e69} button.secondary{background:#2c2637;border-color:#63566f;color:#e3d8ed}
@@ -740,11 +812,31 @@
                     </section>
                     <section id="background" role="tabpanel" aria-labelledby="tab-background" hidden>
                         <label class="toggle" for="background-enabled"><span>Show custom background</span><input id="background-enabled" type="checkbox"></label>
+                        <nav id="background-mode-tabs" role="tablist" aria-label="Background mode">
+                            <button id="background-tab-single" role="tab" aria-selected="true" aria-controls="background-single" type="button">Single image</button>
+                            <button id="background-tab-slideshow" role="tab" aria-selected="false" aria-controls="background-slideshow" tabindex="-1" type="button">Slideshow</button>
+                        </nav>
+                        <section id="background-single" role="tabpanel" aria-labelledby="background-tab-single">
                         <label class="field" for="file">Choose an image or animated GIF</label><input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif">
                         <p class="hint">PNG, JPG, GIF, WebP, or AVIF · up to 10 MB. File uploads stay in this userscript’s browser storage.</p>
                         <label class="field" for="image-url">Or use a direct HTTPS image URL</label><input id="image-url" type="url" placeholder="https://example.com/background.gif" autocomplete="off" spellcheck="false">
                         <div class="row"><button class="action" id="apply-url" type="button">Use URL</button><button class="action secondary" id="remove-image" type="button">Remove background</button></div>
                         <img id="image-preview" alt="Current custom background preview" referrerpolicy="no-referrer" hidden><div id="image-name"></div>
+                        </section>
+                        <section id="background-slideshow" role="tabpanel" aria-labelledby="background-tab-slideshow" hidden>
+                            <p class="hint">Build a looping playlist from GIFs or images. Add as many as your browser storage allows, and mix uploads with links.</p>
+                            <label class="field" for="slideshow-urls">Direct HTTPS image links · one per line</label>
+                            <textarea id="slideshow-urls" rows="3" placeholder="https://example.com/first.gif&#10;https://example.com/second.gif" autocomplete="off" spellcheck="false"></textarea>
+                            <div class="row"><button id="slideshow-add-urls" class="action" type="button">Add links</button><button id="slideshow-cancel-import" class="action secondary" type="button" hidden>Cancel import</button></div>
+                            <label class="field" for="slideshow-files">Or upload GIFs / images</label><input id="slideshow-files" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple>
+                            <p class="hint">Select several files at once. Up to 10 MB per file; uploads stay in this userscript’s browser storage.</p>
+                            <label class="field" for="slideshow-interval">Default seconds per image (1–120)</label><input id="slideshow-interval" type="number" min="1" max="120" step="1" value="15">
+                            <label class="toggle" for="slideshow-shuffle"><span>Shuffle playback order</span><input id="slideshow-shuffle" type="checkbox"></label>
+                            <div class="row stretch"><button id="slideshow-prev" class="action secondary" type="button">Previous</button><button id="slideshow-toggle" class="action" type="button">Pause</button><button id="slideshow-next" class="action secondary" type="button">Next</button></div>
+                            <p id="slideshow-current" aria-live="polite"></p><img id="slideshow-preview" alt="Current slideshow image preview" referrerpolicy="no-referrer" hidden>
+                            <ol id="slideshow-list" aria-label="Slideshow playlist"></ol>
+                            <p class="hint">Each GIF keeps its own animation speed and loops while displayed. Override its seconds below, or leave blank to use the default. Pausing stops slide changes, not the GIF animation.</p>
+                        </section>
                         <label class="field" for="fit">Image layout</label><select id="fit"><option value="cover">Fill screen</option><option value="contain">Fit entire image</option><option value="repeat">Tile image</option></select>
                         <label class="field range-label" for="dim">Dark overlay <output id="dim-value"></output></label><input id="dim" type="range" min="0" max="90">
                         <label class="field range-label" for="opacity">Content panel opacity <output id="opacity-value"></output></label><input id="opacity" type="range" min="20" max="100">
@@ -781,7 +873,217 @@
 
         function apply() {
             engine.apply({ ...settings, enabled: settings.enabled && !sitePaused,
-                background: { ...settings.background, source: settings.background.enabled ? savedImage.source : '' } });
+                background: { ...settings.background, source: backgroundSource() } });
+            syncSlideshow();
+        }
+
+        function backgroundSource() {
+            return settings.background.enabled ? settings.background.mode === 'slideshow' ? slideSource : savedImage.source : '';
+        }
+
+        function slideshowAllowed() {
+            return !destroyed && !pageSuspended && !slidePrinting && !document.hidden && settings.enabled && !sitePaused && settings.background.enabled && settings.background.mode === 'slideshow';
+        }
+
+        function stopSlideshow() {
+            clearTimeout(slideTimer); slideTimer = 0;
+            slideRequest++;
+            slideCheck?.cancel(); slideCheck = null; slideLoading = false;
+        }
+
+        function slideSeconds(id = currentSlideId) {
+            return slides.find(item => item.id === id)?.seconds || settings.background.interval;
+        }
+
+        function scheduleSlide() {
+            clearTimeout(slideTimer); slideTimer = 0;
+            if (slideshowAllowed() && settings.background.playing && slides.length > 1 && !slideLoading) {
+                slideTimer = setTimeout(() => { slideTimer = 0; moveSlide(1); }, slideSeconds() * 1000);
+            }
+        }
+
+        function syncSlideshow() {
+            stopSlideshow();
+            if (!slides.some(item => item.id === currentSlideId)) {
+                currentSlideId = ''; slideSource = '';
+                engine.setBackgroundSource(backgroundSource());
+            }
+            if (slideshowAllowed() && slides.length) {
+                if (!slideSource) loadSlide(slides[0].id);
+                else scheduleSlide();
+            }
+            renderPlayback();
+        }
+
+        async function loadSlide(id, attempted = new Set()) {
+            if (!slideshowAllowed() || !slides.some(item => item.id === id)) return;
+            stopSlideshow();
+            const request = slideRequest;
+            slideLoading = true; renderPlayback();
+            const source = cleanSource(read(PREFIX + 'slide:' + id, ''));
+            try {
+                if (!source) throw new Error('missing');
+                const check = checkImage(source); slideCheck = check;
+                await check.promise;
+                if (request !== slideRequest || !slideshowAllowed() || !slides.some(item => item.id === id)) return;
+                slideCheck = null; slideLoading = false;
+                currentSlideId = id; slideSource = source;
+                engine.setBackgroundSource(backgroundSource());
+                scheduleSlide(); renderPlayback();
+            } catch (error) {
+                if (request !== slideRequest || !slideshowAllowed() || error.message === 'cancelled') return;
+                slideCheck = null; slideLoading = false;
+                attempted.add(id);
+                const index = slides.findIndex(item => item.id === id);
+                const next = [...slides.slice(index + 1), ...slides.slice(0, index + 1)].find(item => !attempted.has(item.id));
+                if (next) { loadSlide(next.id, attempted); return; }
+                message('The slideshow images could not load on this page. Try uploading the files instead of using links.', true);
+                renderPlayback();
+                if (settings.background.playing && slides.length) {
+                    slideTimer = setTimeout(() => { slideTimer = 0; if (slides.length) loadSlide(slides[0].id); }, Math.max(10, settings.background.interval) * 1000);
+                }
+            }
+        }
+
+        function moveSlide(direction) {
+            if (!slides.length || !slideshowAllowed()) return;
+            const current = slides.findIndex(item => item.id === currentSlideId);
+            let index = (Math.max(0, current) + direction + slides.length) % slides.length;
+            if (current < 0) index = 0;
+            else if (direction > 0 && settings.background.shuffle && slides.length > 1) {
+                index = (current + 1 + Math.floor(Math.random() * (slides.length - 1))) % slides.length;
+            }
+            loadSlide(slides[index].id);
+        }
+
+        function renderPlayback() {
+            const current = slides.find(item => item.id === currentSlideId);
+            const index = slides.findIndex(item => item.id === currentSlideId);
+            const state = !slideshowAllowed() ? 'Waiting' : !settings.background.playing ? 'Paused' : 'Playing';
+            $('slideshow-current').textContent = !slides.length ? 'Your playlist is empty. Add links or upload files to begin.' :
+                slideLoading ? 'Loading next image…' : current ? `${state} · ${index + 1} of ${slides.length} · ${current.name} · ${slideSeconds()} seconds` : `${slides.length} image${slides.length === 1 ? '' : 's'} in your playlist.`;
+            $('slideshow-toggle').textContent = settings.background.playing ? 'Pause' : 'Play';
+            $('slideshow-toggle').setAttribute('aria-label', settings.background.playing ? 'Pause slideshow' : 'Play slideshow');
+            $('slideshow-toggle').disabled = !slides.length;
+            $('slideshow-prev').disabled = $('slideshow-next').disabled = slides.length < 2;
+            for (const row of $('slideshow-list').children) row.classList.toggle('is-current', row.dataset.slideId === currentSlideId);
+            const visible = currentTab === 'background' && settings.background.mode === 'slideshow' && !$('panel').hidden && !document.hidden && !!slideSource;
+            $('slideshow-preview').hidden = !visible;
+            if (visible && $('slideshow-preview').getAttribute('src') !== slideSource) $('slideshow-preview').src = slideSource;
+            if (!visible) $('slideshow-preview').removeAttribute('src');
+        }
+
+        function renderSlides() {
+            const signature = JSON.stringify(slides);
+            if (signature !== renderedSlides) {
+                renderedSlides = signature;
+                const fragment = document.createDocumentFragment();
+                slides.forEach((item, index) => {
+                    const row = document.createElement('li'); row.className = 'slide-item'; row.dataset.slideId = item.id;
+                    const title = document.createElement('div'); title.className = 'slide-name'; title.textContent = `${index + 1}. ${item.name}`;
+                    const controls = document.createElement('div'); controls.className = 'slide-controls';
+                    for (const [action, label] of [['show', 'Show'], ['up', '↑'], ['down', '↓'], ['remove', 'Remove']]) {
+                        const button = document.createElement('button'); button.type = 'button'; button.className = 'action secondary';
+                        button.dataset.slideAction = action; button.textContent = label;
+                        button.setAttribute('aria-label', `${action === 'up' ? 'Move up' : action === 'down' ? 'Move down' : label}: ${item.name}`);
+                        button.disabled = action === 'up' && index === 0 || action === 'down' && index === slides.length - 1;
+                        controls.appendChild(button);
+                    }
+                    const label = document.createElement('label'); label.className = 'slide-duration'; label.append('Seconds: ');
+                    const input = document.createElement('input'); input.type = 'number'; input.min = '1'; input.max = '120'; input.step = '1';
+                    input.dataset.slideDuration = ''; input.value = item.seconds === null ? '' : String(item.seconds);
+                    input.setAttribute('aria-label', 'Seconds for ' + item.name);
+                    label.append(input, 'blank = default'); row.append(title, controls, label); fragment.appendChild(row);
+                });
+                $('slideshow-list').replaceChildren(fragment);
+            }
+            for (const input of $('slideshow-list').querySelectorAll('[data-slide-duration]')) input.placeholder = String(settings.background.interval);
+            renderPlayback();
+        }
+
+        function updateSlides(transform) {
+            const next = cleanSlides(transform(cleanSlides(read(KEYS.slides, slides))));
+            if (!persist(KEYS.slides, next)) return false;
+            slides = next; apply(); renderSlides(); return true;
+        }
+
+        function releaseSlide(id) {
+            // Emptying the immutable asset key releases its bytes without requiring
+            // another userscript permission. Metadata is always removed first.
+            try { GM_setValue(PREFIX + 'slide:' + id, ''); } catch { /* A later browser-storage cleanup can reclaim an unreferenced asset. */ }
+        }
+
+        function importControls() {
+            $('slideshow-add-urls').disabled = $('slideshow-files').disabled = $('slideshow-urls').disabled = importingSlides;
+            $('slideshow-cancel-import').hidden = !importingSlides;
+        }
+
+        function cancelSlideImport() {
+            slideImportRevision++;
+            slideImportCancel?.(); slideImportCancel = null;
+        }
+
+        function readSlideFile(file) {
+            const reader = new FileReader();
+            const promise = new Promise((resolve, reject) => {
+                reader.onload = () => resolve(cleanSource(String(reader.result)));
+                reader.onerror = () => reject(new Error('read'));
+                reader.onabort = () => reject(new Error('cancelled'));
+                reader.readAsDataURL(file);
+            });
+            return { promise, cancel: () => { if (reader.readyState === FileReader.LOADING) reader.abort(); } };
+        }
+
+        async function importSlides(items, files = false) {
+            if (importingSlides || !items.length || destroyed) return;
+            importingSlides = true; importControls();
+            const revision = ++slideImportRevision;
+            let skipped = 0, storageFailed = false;
+            pendingSlideImports = [];
+            for (let index = 0; index < items.length; index++) {
+                if (revision !== slideImportRevision || destroyed) break;
+                message(`Checking ${index + 1} of ${items.length}…`);
+                try {
+                    let source, name;
+                    if (files) {
+                        const file = items[index];
+                        if (!/^image\/(png|jpeg|gif|webp|avif)$/i.test(file.type) || file.size > MAX_FILE_BYTES) { skipped++; continue; }
+                        const readFile = readSlideFile(file); slideImportCancel = readFile.cancel;
+                        source = await readFile.promise; name = file.name;
+                    } else {
+                        source = cleanSource(items[index]);
+                        if (!source.startsWith('https:')) { skipped++; continue; }
+                        const url = new URL(source);
+                        const basename = url.pathname.split('/').pop() || '';
+                        try { name = decodeURIComponent(basename); } catch { name = basename; }
+                        name ||= 'Image from ' + url.hostname;
+                    }
+                    if (revision !== slideImportRevision || destroyed) break;
+                    if (!source) { skipped++; continue; }
+                    const check = checkImage(source); slideImportCancel = check.cancel;
+                    await check.promise;
+                    if (revision !== slideImportRevision || destroyed) break;
+                    const id = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+                    if (!persist(PREFIX + 'slide:' + id, source)) { storageFailed = true; break; }
+                    pendingSlideImports.push({ id, name: name.slice(0, 150), seconds: null });
+                } catch (error) {
+                    if (error.message === 'cancelled' || revision !== slideImportRevision || destroyed) break;
+                    skipped++;
+                } finally { slideImportCancel = null; }
+            }
+            const added = pendingSlideImports; pendingSlideImports = [];
+            let saved = false;
+            if (added.length && !destroyed) saved = updateSlides(latest => [...latest, ...added]);
+            if (!saved) added.forEach(item => releaseSlide(item.id));
+            importingSlides = false;
+            if (destroyed) return;
+            importControls();
+            if (!files && saved && !skipped && !storageFailed && revision === slideImportRevision) $('slideshow-urls').value = '';
+            if (added.length && !saved || storageFailed) {
+                message(`Storage could not save everything.${saved ? ` Added ${added.length} image${added.length === 1 ? '' : 's'} before storage filled.` : ''} Try smaller files or remove images from the playlist.`, true);
+            } else {
+                message(`${revision !== slideImportRevision ? 'Import cancelled. ' : ''}Added ${saved ? added.length : 0} image${added.length === 1 ? '' : 's'}.${skipped ? ` Skipped ${skipped}: use direct HTTPS images or supported files up to 10 MB that can load on this page.` : ''}`, !!skipped);
+            }
         }
 
         function commit(patch) {
@@ -838,10 +1140,11 @@
         }
 
         function renderImagePreview() {
-            const visible = currentTab === 'background' && !$('panel').hidden && !!savedImage.source;
+            const visible = currentTab === 'background' && settings.background.mode === 'single' && !$('panel').hidden && !!savedImage.source;
             $('image-preview').hidden = !visible;
             if (visible && $('image-preview').getAttribute('src') !== savedImage.source) $('image-preview').src = savedImage.source;
             if (!visible) $('image-preview').removeAttribute('src');
+            renderPlayback();
         }
 
         function render() {
@@ -854,6 +1157,14 @@
             $('tint-hue').value = settings.tintHue; $('tint-hue-value').value = settings.tintHue + '°';
             $('tint-sat').value = settings.tintSat; $('tint-sat-value').value = settings.tintSat + '%';
             $('background-enabled').checked = settings.background.enabled;
+            for (const mode of ['single', 'slideshow']) {
+                const selected = mode === settings.background.mode;
+                $('background-' + mode).hidden = !selected;
+                $('background-tab-' + mode).setAttribute('aria-selected', String(selected));
+                $('background-tab-' + mode).tabIndex = selected ? 0 : -1;
+            }
+            if (shadow.activeElement !== $('slideshow-interval')) $('slideshow-interval').value = settings.background.interval;
+            $('slideshow-shuffle').checked = settings.background.shuffle;
             $('fit').value = settings.background.fit;
             for (const key of ['dim', 'opacity']) { $(key).value = settings.background[key]; $(key + '-value').value = settings.background[key] + '%'; }
             if (shadow.activeElement !== $('image-url')) $('image-url').value = savedImage.source.startsWith('https:') ? savedImage.source : '';
@@ -863,7 +1174,7 @@
             $('font-family').value = settings.fontFamily; $('font-size').value = settings.fontSize;
             for (const key of Object.keys(COLORS)) { $('color-' + key).value = settings.colors[key]; $('hex-' + key).value = settings.colors[key]; }
             $('version').textContent = 'v' + VERSION;
-            renderImagePreview(); place();
+            renderSlides(); renderImagePreview(); place();
         }
 
         function viewport() { return { w: innerWidth || 1024, h: innerHeight || 768 }; }
@@ -967,6 +1278,69 @@
             invalidateImage();
             if (!persist(KEYS.image, { source: '', name: '' })) return;
             savedImage = { source: '', name: '' }; apply(); render(); message('Custom background removed.');
+        });
+
+        for (const mode of ['single', 'slideshow']) $('background-tab-' + mode).addEventListener('click', () => {
+            invalidateImage();
+            commit({ background: { mode } });
+        });
+        $('background-mode-tabs').addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault(); event.stopPropagation();
+            const mode = event.key === 'Home' ? 'single' : event.key === 'End' ? 'slideshow' : settings.background.mode === 'single' ? 'slideshow' : 'single';
+            $('background-tab-' + mode).click(); $('background-tab-' + mode).focus();
+        });
+        $('slideshow-add-urls').addEventListener('click', () => {
+            const urls = $('slideshow-urls').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+            if (!urls.length) { message('Paste one or more direct HTTPS image links, one per line.', true); return; }
+            importSlides(urls);
+        });
+        $('slideshow-files').addEventListener('change', () => {
+            const files = Array.from($('slideshow-files').files); $('slideshow-files').value = '';
+            importSlides(files, true);
+        });
+        $('slideshow-cancel-import').addEventListener('click', cancelSlideImport);
+        $('slideshow-interval').addEventListener('change', () => {
+            const value = Number($('slideshow-interval').value);
+            if (!Number.isInteger(value) || value < 1 || value > 120) {
+                $('slideshow-interval').value = settings.background.interval;
+                message('Choose a whole number of seconds from 1 to 120.', true); return;
+            }
+            if (!commit({ background: { interval: value } })) $('slideshow-interval').value = settings.background.interval;
+        });
+        $('slideshow-shuffle').addEventListener('change', () => {
+            if (!commit({ background: { shuffle: $('slideshow-shuffle').checked } })) $('slideshow-shuffle').checked = settings.background.shuffle;
+        });
+        $('slideshow-toggle').addEventListener('click', () => commit({ background: { playing: !settings.background.playing } }));
+        $('slideshow-prev').addEventListener('click', () => moveSlide(-1));
+        $('slideshow-next').addEventListener('click', () => moveSlide(1));
+        $('slideshow-list').addEventListener('click', event => {
+            const button = event.target.closest('[data-slide-action]'), row = button?.closest('[data-slide-id]');
+            if (!button || !row) return;
+            const id = row.dataset.slideId, action = button.dataset.slideAction;
+            if (action === 'show') {
+                if (!slideshowAllowed()) { message('Enable appearance and the background on this website to show a slide.', true); return; }
+                loadSlide(id); return;
+            }
+            const saved = updateSlides(latest => {
+                const index = latest.findIndex(item => item.id === id);
+                if (index < 0) return latest;
+                if (action === 'remove') return latest.filter(item => item.id !== id);
+                const next = index + (action === 'up' ? -1 : 1);
+                if (next >= 0 && next < latest.length) [latest[index], latest[next]] = [latest[next], latest[index]];
+                return latest;
+            });
+            if (saved && action === 'remove') { releaseSlide(id); message('Image removed from the slideshow.'); }
+        });
+        $('slideshow-list').addEventListener('change', event => {
+            const input = event.target.closest('[data-slide-duration]'), row = input?.closest('[data-slide-id]');
+            if (!input || !row) return;
+            const value = input.value === '' ? null : Number(input.value), id = row.dataset.slideId;
+            if (value !== null && (!Number.isInteger(value) || value < 1 || value > 120)) {
+                input.value = slides.find(item => item.id === id)?.seconds ?? '';
+                message('Use 1–120 whole seconds, or leave blank for the default.', true); return;
+            }
+            if (!updateSlides(latest => latest.map(item => item.id === id ? { ...item, seconds: value } : item))) input.value = slides.find(item => item.id === id)?.seconds ?? '';
         });
 
         $('enabled').addEventListener('change', () => commit({ enabled: $('enabled').checked }));
@@ -1177,6 +1551,10 @@
                 if (!remote || destroyed) return;
                 invalidateImage(); savedImage = cleanImage(value); apply(); render(); message('Background updated from another tab.');
             });
+            GM_addValueChangeListener(KEYS.slides, (_key, _old, value, remote) => {
+                if (!remote || destroyed) return;
+                slides = cleanSlides(value); apply(); renderSlides(); message('Slideshow updated from another tab.');
+            });
             GM_addValueChangeListener(KEYS.site, (_key, _old, value, remote) => {
                 if (!remote || destroyed) return;
                 sitePaused = Boolean(object(value).paused); apply(); render();
@@ -1204,11 +1582,22 @@
             if (!destroyed && !host.isConnected && document.documentElement) document.documentElement.appendChild(host);
         });
         hostGuard.observe(document.documentElement, { childList: true });
+        const slideshowVisibility = () => { if (!destroyed) syncSlideshow(); };
+        const slideshowBeforePrint = () => { slidePrinting = true; stopSlideshow(); renderPlayback(); };
+        const slideshowAfterPrint = () => { slidePrinting = false; if (!destroyed) syncSlideshow(); };
+        document.addEventListener('visibilitychange', slideshowVisibility);
+        window.addEventListener('beforeprint', slideshowBeforePrint);
+        window.addEventListener('afterprint', slideshowAfterPrint);
         window.addEventListener('pagehide', event => {
+            pageSuspended = true; stopSlideshow();
             if (event.persisted) return;
-            destroyed = true; invalidateImage(); endPicker(); hostGuard.disconnect(); engine.destroy();
-        }, { once: true });
-        window.addEventListener('pageshow', event => { if (event.persisted) { apply(); place(); } });
+            destroyed = true; cancelSlideImport(); pendingSlideImports.forEach(item => releaseSlide(item.id)); pendingSlideImports = [];
+            invalidateImage(); endPicker(); hostGuard.disconnect(); engine.destroy();
+            document.removeEventListener('visibilitychange', slideshowVisibility);
+            window.removeEventListener('beforeprint', slideshowBeforePrint);
+            window.removeEventListener('afterprint', slideshowAfterPrint);
+        });
+        window.addEventListener('pageshow', event => { if (event.persisted && !destroyed) { pageSuspended = false; apply(); place(); } });
         renderPresets(); render(); apply();
     }
 
