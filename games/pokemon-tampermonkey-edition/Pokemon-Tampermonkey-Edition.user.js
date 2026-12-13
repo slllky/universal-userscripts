@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pokémon · Tampermonkey Edition
 // @namespace    slllky-pokemon-tampermonkey-edition
-// @version      8.1.1
+// @version      8.1.2
 // @updateURL     none
 // @downloadURL   none
 // @description  Gen 1–9 + Allova; Food, staged status effects, Unbound forms, Mega/Z/Max/Tera, NPC battles and room-code multiplayer.
@@ -15,6 +15,10 @@
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @connect      pokeapi.co
+// @connect      play.pokemonshowdown.com
+// @connect      img.pokemondb.net
+// @connect      raw.githubusercontent.com
+// @connect      armageddonallova.win
 // @grant        GM_listValues
 // @grant        GM_deleteValue
 // @connect      multiplayer.armageddonallova.win
@@ -349,8 +353,8 @@ function persistentPower(p){if(p.species.forme==='Unbound')return 'UNBOUND';retu
 function applyPowerVisual(slot,kind,type=''){const actor=root.querySelector(`[data-slot="${slot}"]`);if(!actor)return;actor.classList.remove('power-max','power-tera','power-mega');if(kind==='max')actor.classList.add('power-max');if(kind==='tera'){actor.classList.add('power-tera');actor.style.setProperty('--tera-color',TYPE_COLORS[type.toLowerCase()]||'#adf5ff');}if(kind==='mega')actor.classList.add('power-mega');}
 async function powerSequence(slot,label,color='#e97afa',kind=''){const stage=root.querySelector('.battle-stage'),actor=stage?.querySelector(`[data-slot="${slot}"]`);if(!stage)return;const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;const layer=document.createElement('div');layer.className='power-cinema';layer.style.setProperty('--power-color',color);layer.innerHTML=`<div class="power-rays"></div><div class="power-circle"></div><div class="power-circle second"></div><div class="power-title">${esc(label)}</div>${Array.from({length:20},(_,i)=>`<i class="power-spark" style="--angle:${i*18}deg;--delay:${i%5*.04}s"></i>`).join('')}`;stage.append(layer);stageCaption(label);if(actor&&!reduced)actor.animate([{filter:'brightness(1)'},{filter:'brightness(4) drop-shadow(0 0 22px '+color+')',offset:.55},{filter:'brightness(1)'}],{duration:1000});if(kind)applyPowerVisual(slot,kind,color);await FX_SLEEP(reduced?100:1050);layer.remove();}
 async function powerProtocol(parts){const kind=parts[1],slot=(parts[2]||'').slice(0,3),p=battle.engine[slot.slice(0,2)]?.active[slot.charCodeAt(2)-97];
- if(kind==='-start'&&parts[3]==='Dynamax'){const giant=parts[4]==='Gmax';const actor=root.querySelector(`[data-slot="${slot}"]`);if(giant&&actor&&p){const s=DEX.species.get(p.species.baseSpecies+'-Gmax');if(s.exists)actor.querySelector('img').src=spriteURL(s,slot.startsWith('p1'),(p.shiny||p.set?.shiny));}await powerSequence(slot,giant?'GIGANTAMAX!':'DYNAMAX!','#ff65b8','max');}
- if(kind==='-end'&&parts[3]==='Dynamax'){applyPowerVisual(slot,'');if(p){const img=root.querySelector(`[data-slot="${slot}"] img`);if(img)img.src=spriteURL(p.species,slot.startsWith('p1'),(p.shiny||p.set?.shiny));}stageCaption('Returned to normal size.');}
+ if(kind==='-start'&&parts[3]==='Dynamax'){const giant=parts[4]==='Gmax';const actor=root.querySelector(`[data-slot="${slot}"]`);if(giant&&actor&&p){const s=DEX.species.get(p.species.baseSpecies+'-Gmax');if(s.exists)changeBattleSprite(actor,s,slot.startsWith('p1'),p.shiny||p.set?.shiny||p.set?.prism);}await powerSequence(slot,giant?'GIGANTAMAX!':'DYNAMAX!','#ff65b8','max');}
+ if(kind==='-end'&&parts[3]==='Dynamax'){applyPowerVisual(slot,'');if(p)changeBattleSprite(root.querySelector(`[data-slot="${slot}"]`),p.species,slot.startsWith('p1'),p.shiny||p.set?.shiny||p.set?.prism);stageCaption('Returned to normal size.');}
  if(kind==='-unbound')await powerSequence(slot,'UNBOUND AWAKENING!','#73ffbb','mega');
  if(kind==='-mega')await powerSequence(slot,'MEGA EVOLUTION!','#9fffe6','mega');
  if(kind==='-burst')await powerSequence(slot,'ULTRA BURST!','#fff1a0','mega');
@@ -384,11 +388,11 @@ function fieldSummary(engine) {
 function monCard(p,side) {
     if(!p) return '';
     const s=p.species;
-    const sprite=`https://play.pokemonshowdown.com/sprites/${side==='you'?'ani-back':'ani'}${(p.shiny||p.set?.shiny)?'-shiny':''}/${s.spriteid||s.id}.gif`;
+    const sources=spriteSources(s,side==='you',p.shiny||p.set?.shiny||p.set?.prism);
     const boosts=Object.entries(p.boosts).filter(([,n])=>n).map(([key,n])=>`${key.toUpperCase()} ${n>0?'+':''}${n}`).join(' · ');
     const volatile=Object.keys(p.volatiles).map(id=>DEX.conditions.get(id).allovaLabel||DEX.conditions.get(id).name||id).join(' · ');
     return `<div class="panel combatant"><h3>${esc(p.name)}${s.name!==p.name?' · '+esc(s.name):''}</h3>
-        <img class="sim-sprite" src="${esc(sprite)}" data-fallback="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${side==='you'?'back/':''}${(p.shiny||p.set?.shiny)?'shiny/':''}${s.num}.png" alt="${esc(s.name)}">
+        ${spriteTag(sources,s.name,'sim-sprite')}
         <div>${p.hp}/${p.maxhp} HP ${esc(p.status||'')}</div><progress class="hp" max="${p.maxhp}" value="${p.hp}"></progress>
         <small>${esc(p.getTypes().join(' / '))} · ${esc(DEX.abilities.get(p.ability).name)}${p.ignoringAbility()?' (suppressed)':''}</small>
         <small>Item: ${esc(p.item?DEX.items.get(p.item).name:'None')}</small>
@@ -443,6 +447,281 @@ function syncAllovaVisuals(){
 }
 
 function spriteURL(s,back=false,shiny=false){if(s.allovaArt){const art=s.allovaArt[shiny?'shiny':'normal']||s.allovaArt.normal;return 'https://armageddonallova.win'+(art[back?'back':'front']||s.allovaArt.normal[back?'back':'front']);}return `https://play.pokemonshowdown.com/sprites/${back?'ani-back':'ani'}${shiny?'-shiny':''}/${s.spriteid||s.id}.gif`;}
+// Sprite recovery is page-local. Keep network fallbacks out of collection records.
+const SPRITE_BASE='https://play.pokemonshowdown.com/sprites/';
+const DB_SPRITES='https://img.pokemondb.net/sprites/';
+const DEX_SPRITES='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+const ART_BASE='https://armageddonallova.win/database/art/';
+const spriteCache=new Map(),spriteRequests=new Map();
+let spriteBytes=0;
+
+// PokéAPI Sprite Finder index (2026-12-04). Form-specific file stems prevent
+// a transformation or regional variant from displaying its base species.
+const FORM_SPRITES={
+    venusaurmega:10033,venusaurgmax:10195,charizardmegax:10034,charizardmegay:10035,charizardgmax:10196,
+    blastoisemega:10036,blastoisegmax:10197,butterfreegmax:10198,beedrillmega:10090,pidgeotmega:10073,
+    rattataalola:10091,raticatealola:10092,raticatealolatotem:10093,pikachucosplay:10085,pikachurockstar:10080,
+    pikachubelle:10081,pikachupopstar:10082,pikachuphd:10083,pikachulibre:10084,pikachuoriginal:10094,
+    pikachuhoenn:10095,pikachusinnoh:10096,pikachuunova:10097,pikachukalos:10098,pikachualola:10099,
+    pikachupartner:10148,pikachustarter:10158,pikachugmax:10199,pikachuworld:10160,raichualola:10100,
+    sandshrewalola:10101,sandslashalola:10102,clefablemega:10278,vulpixalola:10103,ninetalesalola:10104,
+    diglettalola:10105,dugtrioalola:10106,meowthalola:10107,meowthgalar:10161,meowthgmax:10200,
+    persianalola:10108,growlithehisui:10229,arcaninehisui:10230,alakazammega:10037,machampgmax:10201,
+    victreebelmega:10279,geodudealola:10109,graveleralola:10110,golemalola:10111,ponytagalar:10162,
+    rapidashgalar:10163,slowpokegalar:10164,slowbromega:10071,slowbrogalar:10165,farfetchdgalar:10166,
+    grimeralola:10112,mukalola:10113,gengarmega:10038,gengargmax:10202,kinglergmax:10203,
+    voltorbhisui:10231,electrodehisui:10232,exeggutoralola:10114,marowakalola:10115,marowakalolatotem:10149,
+    weezinggalar:10167,kangaskhanmega:10039,starmiemega:10280,mrmimegalar:10168,pinsirmega:10040,
+    taurospaldeacombat:10250,taurospaldeablaze:10251,taurospaldeaaqua:10252,gyaradosmega:10041,laprasgmax:10204,
+    eeveestarter:10159,eeveegmax:10205,aerodactylmega:10042,snorlaxgmax:10206,articunogalar:10169,
+    zapdosgalar:10170,moltresgalar:10171,dragonitemega:10281,mewtwomegax:10043,mewtwomegay:10044,
+    meganiummega:10282,typhlosionhisui:10233,feraligatrmega:10283,ampharosmega:10045,wooperpaldea:10253,
+    slowkinggalar:10172,steelixmega:10072,qwilfishhisui:10234,scizormega:10046,heracrossmega:10047,
+    sneaselhisui:10235,corsolagalar:10173,skarmorymega:10284,houndoommega:10048,tyranitarmega:10049,
+    sceptilemega:10065,blazikenmega:10050,swampertmega:10064,zigzagoongalar:10174,linoonegalar:10175,
+    gardevoirmega:10051,sableyemega:10066,mawilemega:10052,aggronmega:10053,medichammega:10054,
+    manectricmega:10055,sharpedomega:10070,cameruptmega:10087,altariamega:10067,castformsunny:10013,
+    castformrainy:10014,castformsnowy:10015,banettemega:10056,absolmega:10057,glaliemega:10074,
+    salamencemega:10089,metagrossmega:10076,latiasmega:10062,latiosmega:10063,kyogreprimal:10077,
+    groudonprimal:10078,rayquazamega:10079,deoxysattack:10001,deoxysdefense:10002,deoxysspeed:10003,
+    wormadamsandy:10004,wormadamtrash:10005,cherrimsunshine:"421-sunshine",shelloseast:"422-east",gastrodoneast:"423-east",
+    lopunnymega:10088,garchompmega:10058,lucariomega:10059,abomasnowmega:10060,gallademega:10068,
+    froslassmega:10285,rotomheat:10008,rotomwash:10009,rotomfrost:10010,rotomfan:10011,
+    rotommow:10012,dialgaorigin:10245,palkiaorigin:10246,giratinaorigin:10007,shayminsky:10006,
+    arceusbug:"493-bug",arceusdark:"493-dark",arceusdragon:"493-dragon",arceuselectric:"493-electric",arceusfairy:"493-fairy",
+    arceusfighting:"493-fighting",arceusfire:"493-fire",arceusflying:"493-flying",arceusghost:"493-ghost",arceusgrass:"493-grass",
+    arceusground:"493-ground",arceusice:"493-ice",arceuspoison:"493-poison",arceuspsychic:"493-psychic",arceusrock:"493-rock",
+    arceussteel:"493-steel",arceuswater:"493-water",emboarmega:10286,samurotthisui:10236,audinomega:10069,
+    lilliganthisui:10237,basculinbluestriped:10016,basculinwhitestriped:10247,darumakagalar:10176,darmanitanzen:10017,
+    darmanitangalar:10177,darmanitangalarzen:10178,yamaskgalar:10179,garbodorgmax:10207,zoruahisui:10238,
+    zoroarkhisui:10239,deerlingsummer:"585-summer",deerlingautumn:"585-autumn",deerlingwinter:"585-winter",stunfiskgalar:10180,
+    braviaryhisui:10240,tornadustherian:10019,thundurustherian:10020,landorustherian:10021,kyuremblack:10022,
+    kyuremwhite:10023,keldeoresolute:10024,meloettapirouette:10018,genesectdouse:"649-douse",genesectshock:"649-shock",
+    genesectburn:"649-burn",genesectchill:"649-chill",greninjabond:10116,greninjaash:10117,vivillonpolar:"666-polar",
+    vivillontundra:"666-tundra",vivilloncontinental:"666-continental",vivillongarden:"666-garden",vivillonelegant:"666-elegant",vivillonmodern:"666-modern",
+    vivillonmarine:"666-marine",vivillonarchipelago:"666-archipelago",vivillonhighplains:"666-highplains",vivillonsandstorm:"666-sandstorm",vivillonriver:"666-river",
+    vivillonmonsoon:"666-monsoon",vivillonsavanna:"666-savanna",vivillonsun:"666-sun",vivillonocean:"666-ocean",vivillonjungle:"666-jungle",
+    vivillonfancy:"666-fancy",vivillonpokeball:"666-pokeball",floetteeternal:10061,meowsticf:10025,aegislashblade:10026,
+    sliggoohisui:10241,goodrahisui:10242,pumpkaboosmall:10027,pumpkaboolarge:10028,pumpkaboosuper:10029,
+    gourgeistsmall:10030,gourgeistlarge:10031,gourgeistsuper:10032,avalugghisui:10243,zygarde10:10181,
+    zygardecomplete:10120,dianciemega:10075,hoopaunbound:10086,decidueyehisui:10244,gumshoostotem:10121,
+    vikavolttotem:10122,oricoriopompom:10123,oricoriopau:10124,oricoriosensu:10125,ribombeetotem:10150,
+    rockruffdusk:10151,lycanrocmidnight:10126,lycanrocdusk:10152,wishiwashischool:10127,araquanidtotem:10153,
+    lurantistotem:10128,salazzletotem:10129,silvallybug:"773-bug",silvallydark:"773-dark",silvallydragon:"773-dragon",
+    silvallyelectric:"773-electric",silvallyfairy:"773-fairy",silvallyfighting:"773-fighting",silvallyfire:"773-fire",silvallyflying:"773-flying",
+    silvallyghost:"773-ghost",silvallygrass:"773-grass",silvallyground:"773-ground",silvallyice:"773-ice",silvallypoison:"773-poison",
+    silvallypsychic:"773-psychic",silvallyrock:"773-rock",silvallysteel:"773-steel",silvallywater:"773-water",minior:10136,
+    miniororange:10137,minioryellow:10138,miniorgreen:10139,miniorblue:10140,miniorindigo:10141,
+    miniorviolet:10142,miniormeteor:774,togedemarutotem:10154,mimikyubusted:10143,mimikyutotem:10144,
+    mimikyubustedtotem:10145,kommoototem:10146,necrozmaduskmane:10155,necrozmadawnwings:10156,necrozmaultra:10157,
+    magearnaoriginal:10147,melmetalgmax:10208,rillaboomgmax:10209,cinderacegmax:10210,inteleongmax:10211,
+    corviknightgmax:10212,orbeetlegmax:10213,drednawgmax:10214,coalossalgmax:10215,flapplegmax:10216,
+    appletungmax:10217,sandacondagmax:10218,cramorantgulping:10182,cramorantgorging:10183,toxtricitylowkey:10184,
+    toxtricitygmax:10219,toxtricitylowkeygmax:10228,centiskorchgmax:10220,polteageistantique:"855-antique",hatterenegmax:10221,
+    grimmsnarlgmax:10222,alcremierubycream:"869-ruby-cream-strawberry",alcremiematchacream:"869-matcha-cream-strawberry",alcremiemintcream:"869-mint-cream-strawberry",alcremielemoncream:"869-lemon-cream-strawberry",
+    alcremierubyswirl:"869-ruby-swirl-strawberry",alcremiecaramelswirl:"869-caramel-swirl-strawberry",alcremierainbowswirl:"869-rainbow-swirl-strawberry",alcremiegmax:10223,eiscuenoice:10185,
+    indeedeef:10186,morpekohangry:10187,copperajahgmax:10224,duraludongmax:10225,zaciancrowned:10188,
+    zamazentacrowned:10189,eternatuseternamax:10190,urshifurapidstrike:10191,urshifugmax:10226,urshifurapidstrikegmax:10227,
+    zarudedada:10192,calyrexice:10193,calyrexshadow:10194,ursalunabloodmoon:10272,basculegionf:10248,
+    enamorustherian:10249,oinkolognef:10254,mausholdfour:"925-four",squawkabillyblue:10260,squawkabillyyellow:10261,
+    squawkabillywhite:10262,palafinhero:10256,tatsugiridroopy:10258,tatsugiristretchy:10259,dudunsparcethreesegment:10255,
+    gimmighoulroaming:10263
+};
+const NO_GIF=new Set([990,991,992,993,994,995,1006,1008,1010,1017,1022,1023,1024,1025]);
+const NO_BACK_GIF=new Set([10084,10195,10197,10209,10210,10211,10226,10227]);
+
+function spriteSources(s,back,shiny) {
+    // Keep the stored URL format stable. The render order is independent of saves.
+    const original=spriteURL(s,back,shiny);
+    if(s.allovaArt)return [...new Set([original,spriteURL(s,false,shiny)])];
+
+    const list=[],variant=shiny?'shiny':'normal';
+    const stem=FORM_SPRITES[s.id]??(s.forme?null:s.num);
+    const view=(back?'back/':'')+(shiny?'shiny/':'');
+    if(stem&&!NO_GIF.has(stem)&&!(back&&NO_BACK_GIF.has(stem)))
+        list.push(DEX_SPRITES+'other/showdown/'+view+stem+'.gif');
+
+    const name=s.id==='ogerpon'?'ogerpon-teal':dbSlug(s.name)
+        .replace(/-gmax$/,'-gigantamax').replace(/-alola$/,'-alolan')
+        .replace(/-galar$/,'-galarian').replace(/-hisui$/,'-hisuian')
+        .replace(/-paldea$/,'-paldean');
+    const home=DB_SPRITES+'home/'+variant+'/'+name+'.png';
+    if(s.num<=649&&s.gen<=5)
+        list.push(DB_SPRITES+'black-white/anim/'+(back?'back-':'')+variant+'/'+name+'.gif');
+    else if(!back&&list.length)list.push(home);
+    // For newer species the gallery often has only a front still. Keep the
+    // animated view and form-specific back art ahead of any front substitutes.
+    list.push(original);
+    if(back)list.push(SPRITE_BASE+'gen5-back'+(shiny?'-shiny':'')+'/'+(s.spriteid||s.id)+'.png');
+    if(back&&!s.forme)list.push(DEX_SPRITES+view+s.num+'.png');
+    if(!list.includes(home))list.push(home);
+    list.push(SPRITE_BASE+'gen5'+(shiny?'-shiny':'')+'/'+(s.spriteid||s.id)+'.png');
+    if(!s.forme)list.push(DEX_SPRITES+(shiny?'shiny/':'')+s.num+'.png');
+    return list;
+}
+function spriteTag(sources,alt,cls='',attrs='') {
+    return `<img class="${cls}" data-sources="${esc(JSON.stringify(sources))}" alt="${esc(alt)}" referrerpolicy="no-referrer"${attrs}>`;
+}
+function battleSprite(s,back,shiny) {
+    return spriteTag(spriteSources(s,back,shiny),s.name+(back?' back':' front')+' sprite','battle-sprite',allovaActorAttribute(s,back,shiny));
+}
+function changeBattleSprite(actor,s,back,shiny) {
+    // A new node also retires callbacks and animation frames from the previous occupant.
+    const old=actor?.querySelector('.battle-sprite');
+    if(!old)return;
+    old.outerHTML=battleSprite(s,back,shiny);
+    loadSprite(actor.querySelector('img.battle-sprite'));
+    syncAllovaVisuals();
+}
+function allowedSprite(url) {
+    return typeof url==='string'&&(
+        (url.startsWith(SPRITE_BASE)&&/^(?:ani|gen5)(?:-back)?(?:-shiny)?\/[a-z0-9-]+\.(?:png|gif)$|^trainers\/[a-z0-9-]+\.png$/.test(url.slice(SPRITE_BASE.length)))||
+        (url.startsWith(DB_SPRITES)&&/^(?:black-white\/anim\/(?:back-)?|home\/)(?:normal|shiny)\/[a-z0-9-]+\.(?:gif|png)$/.test(url.slice(DB_SPRITES.length)))||
+        (url.startsWith(DEX_SPRITES)&&/^(?:other\/showdown\/(?:back\/)?(?:shiny\/)?\d{1,5}(?:-[a-z0-9-]+)?\.gif|(?:back\/)?(?:shiny\/)?\d{1,4}\.png)$/.test(url.slice(DEX_SPRITES.length)))||
+        (url.startsWith(ART_BASE)&&/^[a-f0-9]{64}\.(?:webp|png)$/.test(url.slice(ART_BASE.length)))
+    );
+}
+function imageBlob(buffer) {
+    if(!buffer?.byteLength||buffer.byteLength>4*1024*1024)return null;
+    const bytes=new Uint8Array(buffer),head=String.fromCharCode(...bytes.subarray(0,12));
+    const type=head.startsWith('GIF8')?'gif':head.startsWith('\x89PNG\r\n\x1a\n')?'png':
+        head.startsWith('RIFF')&&head.endsWith('WEBP')?'webp':null;
+    return type?new Blob([bytes],{type:'image/'+type}):null;
+}
+function requestSprite(url) {
+    if(!allowedSprite(url)||typeof GM_xmlhttpRequest!=='function')return Promise.resolve(null);
+    if(spriteRequests.has(url))return spriteRequests.get(url);
+    const request=new Promise(resolve=>{
+        let handle;
+        const timer=setTimeout(()=>{finish(null);handle?.abort?.();},5500);
+        function finish(blob){clearTimeout(timer);resolve(blob);}
+        const fail=()=>finish(null);
+        try{
+            handle=GM_xmlhttpRequest({
+                method:'GET',url,anonymous:true,responseType:'arraybuffer',timeout:5000,
+                onerror:fail,ontimeout:fail,onabort:fail,
+                onload(r){
+                    try{
+                        const final=r.finalUrl||url;
+                        const media=url.startsWith(ART_BASE)&&final==='https://armageddonallova.win/api/media-bank-cache/'+url.slice(ART_BASE.length,ART_BASE.length+64);
+                        finish(r.status===200&&(final===url||media)?imageBlob(r.response):null);
+                    }catch{fail();}
+                }
+            });
+        }catch{fail();}
+    }).then(blob=>{
+        const entry={blob,expires:blob?Infinity:Date.now()+15000};
+        spriteCache.set(url,entry);
+        spriteBytes+=blob?.size||0;
+        while(spriteCache.size>96||spriteBytes>12*1024*1024)forgetSprite(spriteCache.keys().next().value);
+        return entry;
+    }).finally(()=>spriteRequests.delete(url));
+    spriteRequests.set(url,request);
+    return request;
+}
+function forgetSprite(url) {
+    spriteBytes-=spriteCache.get(url)?.blob?.size||0;
+    spriteCache.delete(url);
+}
+function displaySource(img,src) {
+    return new Promise(resolve=>{
+        const timer=setTimeout(()=>done(false),5000);
+        function done(ok){
+            clearTimeout(timer);
+            img.onload=img.onerror=null;
+            resolve(ok);
+        }
+        img.onload=()=>done(img.naturalWidth>0);
+        img.onerror=()=>done(false);
+        img.src=src;
+    });
+}
+async function displayRecovered(img,entry) {
+    // Both local URL types preserve GIF playback. Remember which the page accepts.
+    if(!entry.bitmapOnly){
+        if(!entry.useBlobURL){
+            const src=await new Promise(resolve=>{
+                const reader=new FileReader();
+                reader.onloadend=()=>resolve(reader.result);
+                reader.readAsDataURL(entry.blob);
+            });
+            if(!img.isConnected||img.naturalWidth)return true;
+            if(src&&await displaySource(img,src))return true;
+        }
+        if(!img.isConnected||img.naturalWidth)return true;
+        const local=URL.createObjectURL(entry.blob);
+        try{
+            if(await displaySource(img,local)){
+                entry.useBlobURL=true;
+                return true;
+            }
+        }finally{URL.revokeObjectURL(local);}
+    }
+    // img-src 'none' also rejects data URLs. Decode one frame without an <img>.
+    const bitmap=await createImageBitmap(entry.blob);
+    try{
+        if(!img.isConnected||img.naturalWidth)return true;
+        const canvas=document.createElement('canvas');
+        canvas.className=img.className+' sprite-still';
+        canvas.setAttribute('role','img');
+        canvas.setAttribute('aria-label',img.alt);
+        canvas.width=bitmap.width;
+        canvas.height=bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap,0,0);
+        img.replaceWith(canvas);
+        entry.bitmapOnly=true;
+        return true;
+    }finally{bitmap.close();}
+}
+async function loadSprite(img) {
+    // Deferred images are started only after crossing the visibility threshold.
+    img.loading='eager';
+    const urls=JSON.parse(img.dataset.sources).filter(allowedSprite);
+    for(const url of urls){
+        if(!img.isConnected||img.naturalWidth)return;
+        let entry=spriteCache.get(url);
+        if(entry&&entry.expires<=Date.now()){forgetSprite(url);entry=null;}
+        if(!entry){
+            if(!spriteRequests.has(url)&&await displaySource(img,url))return;
+            if(!img.isConnected||img.naturalWidth)return;
+            entry=spriteCache.get(url)||await requestSprite(url);
+        }
+        if(!entry?.blob||!img.isConnected)continue;
+        try{if(await displayRecovered(img,entry))return;}catch{
+            // A truncated file can still have a valid header. Try the next source.
+            if(spriteCache.get(url)===entry)forgetSprite(url);
+        }
+    }
+    if(!img.isConnected||img.naturalWidth)return;
+    const retry=document.createElement('button');
+    retry.type='button';
+    retry.className=img.className+' sprite-retry';
+    retry.textContent=img.alt+' · Retry art';
+    retry.onclick=()=>{
+        urls.forEach(forgetSprite);
+        const fresh=img.cloneNode(false);
+        fresh.removeAttribute('src');
+        retry.replaceWith(fresh);
+        loadSprite(fresh);
+        if(fresh.dataset.allovaActor)syncAllovaVisuals();
+    };
+    img.replaceWith(retry);
+}
+const lazySprites=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries)if(isIntersecting&&target.isConnected){
+        lazySprites.unobserve(target);
+        loadSprite(target);
+    }
+},{rootMargin:'200px'}):null;
+function syncSprites() {
+    lazySprites?.disconnect();
+    for(const img of root.querySelectorAll('img[data-sources]')){
+        if(lazySprites&&img.loading==='lazy'&&!img.dataset.allovaActor)lazySprites.observe(img);
+        else loadSprite(img);
+    }
+    syncAllovaVisuals();
+}
+
 // Battle reference links and read-only type-chart guidance.
 function dbSlug(name){return String(name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’'’:]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');}
 function referenceURL(kind,id){
@@ -524,7 +803,7 @@ function visualMon(p,side,index){
  const you=side==='you',slot=(you?'p1':'p2')+String.fromCharCode(97+index),s=visualSpecies(p);
  const percent=Math.round(p.hp/p.maxhp*100),color=percent>50?'#63efaf':percent>20?'#ffd168':'#ff647f';
  const badges=Object.entries(p.boosts).filter(([,n])=>n).map(([k,n])=>`<span class="stat-chip ${n<0?'down':''}">${esc(k.toUpperCase())} ${n>0?'+':''}${n}</span>`).join('');
- return `<div style="--tera-color:${TYPE_COLORS[String(p.terastallized).toLowerCase()]||'#bff'}" class="battler ${p.set?.prism?'prism-battler':''} ${side} slot-${index} ${p.volatiles.dynamax?'power-max':p.terastallized?'power-tera':(p.species.isMega||p.species.forme==='Unbound')?'power-mega':''} ${p.fainted?'is-fainted':''}" data-slot="${slot}"><div class="sprite-shadow"></div><div class="tera-crown"></div><div class="power-halo"></div><img class="battle-sprite"${allovaActorAttribute(s,you,p.shiny||p.set?.shiny||p.set?.prism)} src="${esc(spriteURL(s,you,(p.shiny||p.set?.shiny)))}" data-fallback="https://play.pokemonshowdown.com/sprites/${you?'gen5-back':'gen5'}${(p.shiny||p.set?.shiny)?'-shiny':''}/${s.spriteid||s.id}.png" data-last-fallback="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${you?'back/':''}${(p.shiny||p.set?.shiny)?'shiny/':''}${s.num}.png" alt="${esc(s.name)} ${you?'back':'front'} sprite"><span class="sprite-warning" hidden>Animated sprite unavailable</span></div>
+ return `<div style="--tera-color:${TYPE_COLORS[String(p.terastallized).toLowerCase()]||'#bff'}" class="battler ${p.set?.prism?'prism-battler':''} ${side} slot-${index} ${p.volatiles.dynamax?'power-max':p.terastallized?'power-tera':(p.species.isMega||p.species.forme==='Unbound')?'power-mega':''} ${p.fainted?'is-fainted':''}" data-slot="${slot}"><div class="sprite-shadow"></div><div class="tera-crown"></div><div class="power-halo"></div>${battleSprite(s,you,p.shiny||p.set?.shiny||p.set?.prism)}</div>
  <section class="battle-hud ${side} slot-${index}" data-hud="${slot}"><div class="hud-name"><strong>${infoLink('pokemon',s.id,s.name,'Current battle types: '+p.getTypes().join(' / ')+'.')}</strong><span class="status-pill">${esc(Allova.statusLabel(p))}</span></div><div class="power-badge">${esc(persistentPower(p))}</div><div class="hud-types">${p.getTypes().map(t=>`<span style="color:${TYPE_COLORS[t.toLowerCase()]}">${esc(t)}</span>`).join(' / ')}</div><div class="health-track"><i style="width:${percent}%;background:${color}"></i></div><div class="hud-meta"><span class="hp-label">${p.hp} / ${p.maxhp} HP</span><span class="hp-percent">${percent}%</span></div><div class="stat-chips">${badges}</div><div class="hud-extra">${infoLink('ability',p.ability)}${p.ignoringAbility()?' (suppressed)':''} · ${esc(p.item?DEX.items.get(p.item).name:'No item')}</div></section>`;
 }
 function battleHTML(){
@@ -551,7 +830,7 @@ const FX_SLEEP=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function actorName(s){return String(s||'').replace(/^p[12][a-z]: /,'');}
 function stageCaption(text){const n=root.querySelector('.battle-caption');if(n)n.textContent=text;}
 async function moveEffect(actor,target,move){
- const stage=root.querySelector('.battle-stage'),canvas=stage?.querySelector('canvas');if(!canvas)return;
+ const stage=root.querySelector('.battle-stage'),canvas=stage?.querySelector('.battle-effects');if(!canvas)return;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const a=stage.querySelector(`[data-slot="${actor.slice(0,3)}"]`),b=stage.querySelector(`[data-slot="${target.slice(0,3)}"]`)||a;
  if(!a||!b)return;
@@ -561,7 +840,7 @@ async function moveEffect(actor,target,move){
  const from=center(a),to=center(b),W=bounds.width,H=bounds.height,dpr=Math.min(devicePixelRatio||1,2);
  canvas.width=W*dpr;canvas.height=H*dpr;const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);
  const color=TYPE_COLORS[move.type.toLowerCase()]||'#fff',physical=move.category==='Physical',status=move.category==='Status';
- const img=a.querySelector('img');
+ const img=a.querySelector('.battle-sprite');
  if(img?.animate)img.animate(physical?[{transform:'translate(0,0)'},{transform:`translate(${(to.x-from.x)*.24}px,${(to.y-from.y)*.16}px)`,offset:.45},{transform:'translate(0,0)'}]:[{filter:'brightness(1)'},{filter:'brightness(1.8)'},{filter:'brightness(1)'}],{duration:650,easing:'ease-in-out'});
  const duration=750,start=performance.now(),particles=Array.from({length:40},()=>({angle:Math.random()*Math.PI*2,radius:20+Math.random()*85,size:2+Math.random()*8,phase:Math.random()}));
  await new Promise(resolve=>{
@@ -588,7 +867,7 @@ async function replayBattle(lines){
  if(['-damage','-heal','switch','drag','replace','detailschange','-formechange','faint','-status','-curestatus'].includes(kind)){
  const slot=(p[2]||'').slice(0,3),actor=root.querySelector(`[data-slot="${slot}"]`),hud=root.querySelector(`[data-hud="${slot}"]`);
  if(['switch','drag','replace','detailschange','-formechange'].includes(kind)){
- const s=DEX.species.get((p[3]||'').split(',')[0]);if(s.exists&&actor){const current=battle.engine.getPokemon(p[2]);actor.classList.toggle('prism-battler',!!current?.set?.prism);actor.classList.remove('is-fainted');const img=actor.querySelector('img');const isShiny=(p[3]||'').split(',').some(x=>x.trim()==='shiny');img.src=spriteURL(s,slot.startsWith('p1'),isShiny);img.dataset.fallback=`https://play.pokemonshowdown.com/sprites/${slot.startsWith('p1')?'gen5-back':'gen5'}${isShiny?'-shiny':''}/${s.spriteid||s.id}.png`;img.dataset.lastFallback=`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${slot.startsWith('p1')?'back/':''}${isShiny?'shiny/':''}${s.num}.png`;img.alt=s.name;if(hud?.querySelector('strong'))hud.querySelector('strong').innerHTML=infoLink('pokemon',s.id,s.name);stageCaption(`${actorName(p[2])} entered the battlefield!`);await FX_SLEEP(280);}}
+ const s=DEX.species.get((p[3]||'').split(',')[0]);if(s.exists&&actor){const current=battle.engine.getPokemon(p[2]);actor.classList.toggle('prism-battler',!!current?.set?.prism);actor.classList.remove('is-fainted');const isShiny=(p[3]||'').split(',').some(x=>x.trim()==='shiny')||current?.shiny||current?.set?.shiny||current?.set?.prism;changeBattleSprite(actor,s,slot.startsWith('p1'),isShiny);if(hud?.querySelector('strong'))hud.querySelector('strong').innerHTML=infoLink('pokemon',s.id,s.name);stageCaption(`${actorName(p[2])} entered the battlefield!`);await FX_SLEEP(280);}}
  const hp=['switch','drag'].includes(kind)?p[4]:p[3];
  if(['-damage','-heal','switch','drag'].includes(kind)&&hp&&hud){const pair=hp.split(' ')[0].split('/').map(Number),pct=pair.length===2?pair[0]/pair[1]*100:0;hud.querySelector('.health-track i').style.width=pct+'%';hud.querySelector('.hp-label').textContent=hp.replace(' fnt',' HP');hud.querySelector('.hp-percent').textContent=Math.round(pct)+'%';if(kind==='-damage'&&actor?.animate)actor.animate([{filter:'brightness(1)'},{filter:'brightness(2)',transform:'translateX(6px)'},{filter:'brightness(1)',transform:'translateX(0)'}],{duration:240});await FX_SLEEP(220);}
  if(kind==='faint'&&actor){actor.classList.add('is-fainted');stageCaption(`${actorName(p[2])} fainted!`);await FX_SLEEP(350);}
@@ -846,12 +1125,10 @@ function trainerAce(t,kind){
 function trainerTeam(t,allies){const n=Math.max(2,allies.length),foes=[];for(let i=0;i<n-2;i++){const ally=allies[i%allies.length];foes.push(trainerSet(t,DEX.species.get(ally.species).bst));}foes.push(trainerAce(t,'pseudo'),trainerAce(t,'legendary'));return foes;}
 
 function trainerImage(t) {
+    const ids=new Set([t.sprite,t.sprite.replace(/-gen\d+$/,'')]);
+    const sources=Array.from(ids,id=>SPRITE_BASE+'trainers/'+id+'.png');
     return `
-        <img
-            src="https://play.pokemonshowdown.com/sprites/trainers/${t.sprite}.png"
-            alt="${esc(t.name)}"
-            referrerpolicy="no-referrer"
-        >
+        ${spriteTag(sources,t.name,'trainer-sprite')}
         <p class="hint">${trainerSpecialty(t)?esc(trainerSpecialty(t))+' specialist':'Mixed-type team'} · Gen ${t.gen} · Sprite: ${esc(t.artist)}</p>
     `;
 }
@@ -970,7 +1247,7 @@ dialog {
 dialog::backdrop { background:#0008; }
 #notice { color:#ffd889;min-height:20px; }
 .wild { text-align:center;padding:12px; }
-.wild img {
+.wild :is(img,.sprite-still) {
     width:150px;
     height:150px;
     object-fit:contain;
@@ -993,7 +1270,7 @@ dialog::backdrop { background:#0008; }
     padding:12px;
 }
 .tile { text-align:center; }
-.tile img {
+.tile :is(img,.sprite-still) {
     width:80px;
     height:80px;
     object-fit:contain;
@@ -1016,7 +1293,7 @@ dialog::backdrop { background:#0008; }
     margin:10px 0;
     flex-wrap:wrap;
 }
-.teamrow img { width:65px;height:65px;object-fit:contain; }
+.teamrow :is(img,.sprite-still) { width:65px;height:65px;object-fit:contain; }
 .grow { flex:1;min-width:160px; }
 .moves label { display:block;margin:12px 0; }
 .moves select { width:100%;margin:5px 0; }
@@ -1027,7 +1304,7 @@ dialog::backdrop { background:#0008; }
     margin:12px 0;
 }
 .combatant { text-align:center; }
-.combatant img {
+.combatant :is(img,.sprite-still) {
     width:110px;
     height:110px;
     object-fit:contain;
@@ -1054,7 +1331,7 @@ dialog::backdrop { background:#0008; }
 #file { display:none; }
 .warn { color:#ffd889; }
 @media(max-width:550px) {
-    .combatant img { width:75px;height:75px; }
+    .combatant :is(img,.sprite-still) { width:75px;height:75px; }
     dialog { padding:10px; }
     .grid { grid-template-columns:1fr 1fr; }
 }
@@ -1067,7 +1344,10 @@ dialog::backdrop { background:#0008; }
 dialog {width:1000px;padding:20px;background:linear-gradient(145deg,#101d30,#18223b);border:1px solid #53647d;}
 .battle-heading{display:flex;justify-content:space-between;align-items:center;margin:14px 0 12px}.eyebrow{font-size:10px;color:#99b2d0;letter-spacing:2px}.battle-heading h3{font-size:20px;margin:5px 0}.versus{font-size:12px;color:#8ba2c4;margin:0 10px}.turn-tag{font-size:10px;letter-spacing:2px;background:#293b52;border:1px solid #688296;border-radius:10px;padding:8px 15px}.turn-tag b{font-size:22px;margin-left:8px;letter-spacing:0}
 .battle-stage{position:relative;isolation:isolate;height:470px;overflow:hidden;border-radius:16px;border:1px solid #748d9c;background:#8da995;box-shadow:inset 0 0 65px #132c4166,0 12px 30px #0003}.stadium-sky{position:absolute;inset:0;background:radial-gradient(ellipse at 75% 4%,#fff8cf 0,transparent 35%),linear-gradient(#8ebbd4,#dae4d2 43%,#6f9581 44%,#426b65 53%,#a7aea5 54%)}.stadium-stands{position:absolute;top:13%;left:-5%;width:110%;height:35%;border:10px solid #d9e0db;border-radius:50% 50% 0 0;background:repeating-linear-gradient(0deg,#526d74 0 8px,#a2b3ac 9px 13px,#5a7779 14px 24px);box-shadow:0 8px 0 #476761,0 12px 0 #e9e5d3;opacity:.8}.stadium-stands:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 12%,#dae3d6 12% 13%,transparent 13% 25%)}.stadium-ground{position:absolute;inset:48% -30% -60%;background:radial-gradient(ellipse at 50% 5%,#d9d6bd,#9ca79a 55%,#6d8c7f);transform:perspective(400px) rotateX(24deg);border-top:12px solid #789277}.stadium-ground:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 149px,#ffffff13 150px 152px),repeating-linear-gradient(0deg,transparent 0 99px,#ffffff16 100px 102px)}.arena-ring{position:absolute;border:3px solid #f7f3cf8a;border-radius:50%;background:#455e5318;box-shadow:inset 0 0 0 12px #ffffff10}.foe-ring{width:33%;height:13%;left:57%;top:45%}.you-ring{width:43%;height:19%;left:3%;bottom:8%}
-.battler{position:absolute;width:25%;height:43%;display:flex;align-items:flex-end;justify-content:center;z-index:4;pointer-events:none;transition:opacity .35s,filter .35s}.battler.foe{left:61%;top:14%;height:39%;width:23%}.battler.you{left:10%;bottom:11%;width:29%;height:48%;z-index:6}.battle-sprite{max-width:100%;max-height:100%;width:auto;height:auto;min-height:110px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 5px 3px #20393240);position:relative;z-index:2}.battler.you .battle-sprite{min-height:150px}.sprite-shadow{position:absolute;bottom:0;width:65%;height:14%;background:radial-gradient(ellipse,#172e3260,transparent 70%);border-radius:50%;transform:translateY(40%)}.is-fainted{opacity:.18;filter:grayscale(1);transform:translateY(22px)}.sprite-warning{position:absolute;bottom:0;font-size:9px;background:#14243cbb;padding:3px;border-radius:4px}
+.battler{position:absolute;width:25%;height:43%;display:flex;align-items:flex-end;justify-content:center;z-index:4;pointer-events:none;transition:opacity .35s,filter .35s}.battler.foe{left:61%;top:14%;height:39%;width:23%}.battler.you{left:10%;bottom:11%;width:29%;height:48%;z-index:6}.battle-sprite{max-width:100%;max-height:100%;width:auto;height:auto;min-height:110px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 5px 3px #20393240);position:relative;z-index:2}.battler.you .battle-sprite{min-height:150px}.sprite-shadow{position:absolute;bottom:0;width:65%;height:14%;background:radial-gradient(ellipse,#172e3260,transparent 70%);border-radius:50%;transform:translateY(40%)}.is-fainted{opacity:.18;filter:grayscale(1);transform:translateY(22px)}img[data-sources]:not([src]){visibility:hidden}
+.dex-sprite{height:140px;width:100%;object-fit:contain}
+.sprite-retry{pointer-events:auto;align-self:center;min-height:0!important;max-width:100%;padding:7px 10px;font-size:12px;color:#f3f6ff;background:#1d3452;border:1px solid #7791bb;border-radius:8px;cursor:pointer}
+.sprite-retry:hover,.sprite-retry:focus-visible{background:#355580}
 .battle-hud{position:absolute;width:33%;padding:10px 13px;border:1px solid #e3efe3;background:linear-gradient(120deg,#f7faf1f2,#dfeadaed);color:#203343;border-radius:10px 4px 10px 4px;z-index:7;box-shadow:0 4px 14px #1f3b4133}.battle-hud.foe{top:8%;left:57%}.battle-hud.you{right:5%;bottom:18%}.hud-name{display:flex;justify-content:space-between;gap:6px;align-items:center}.hud-name strong{font-size:16px}.hud-types{font-size:10px;background:#243a48;border-radius:4px;padding:2px 5px;display:inline-block;margin:4px 0}.health-track{height:10px;border-radius:10px;background:#30473d;overflow:hidden;padding:2px;box-shadow:inset 0 1px 3px #0005}.health-track i{display:block;height:100%;border-radius:10px;transition:width .3s ease}.hud-meta{display:flex;justify-content:space-between;font-size:11px;margin-top:4px;font-weight:700}.hud-extra{font-size:10px;color:#42616b;margin-top:4px}.status-pill:not(:empty){font-size:9px;padding:3px 5px;background:#794ca0;color:white;border-radius:4px}.stat-chips{display:flex;gap:4px;flex-wrap:wrap}.stat-chip{font-size:9px;background:#cef1da;border:1px solid #9cc9b2;border-radius:3px;padding:2px 4px;margin-top:3px}.stat-chip.down{background:#f5d0cb;border-color:#cba2a2}
 .battle-roster{position:absolute;display:flex;gap:5px;z-index:8}.battle-roster.foe{top:3%;right:10%}.battle-roster.you{bottom:11%;right:8%}.roster-dot{width:11px;height:11px;border:2px solid #253f49;border-radius:50%;background:linear-gradient(#f47b77 45%,#263f49 46% 55%,#f1f4e7 56%);box-shadow:0 1px 3px #0005}.roster-dot.fainted{filter:grayscale(1);opacity:.4}.roster-dot.in-play{outline:2px solid #fff8b7;outline-offset:1px}
 .battle-effects{position:absolute;inset:0;width:100%;height:100%;z-index:9;pointer-events:none}.battle-caption{position:absolute;bottom:0;left:0;right:0;z-index:10;background:linear-gradient(90deg,#16283bed,#21384be6);border-top:1px solid #ffffff55;padding:12px 18px;font-size:14px;font-weight:bold;min-height:43px}.field-strip{display:flex;gap:8px 18px;flex-wrap:wrap;padding:10px 4px;font-size:11px;color:#bad0e6}.battle-console{background:#122135;border:1px solid #435671;border-radius:14px;padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.battle-console label{font-weight:700;font-size:12px;display:block}.sim-choice{margin:7px 0;width:100%;font-weight:normal;font-size:12px}.move-tiles{display:grid;grid-template-columns:1fr 1fr;gap:7px}.move-tile{text-align:left;padding:10px 12px;border-left:4px solid var(--move-color);background:linear-gradient(120deg,#253b52,#1d2b41)}.move-tile strong,.move-tile span,.move-tile small{display:block}.move-tile strong{font-size:13px}.move-tile span{font-size:10px;margin:5px 0;color:var(--move-color)}.move-tile small{font-size:10px}.move-tile.selected{outline:2px solid var(--move-color);background:#344b66}.battle-buttons{display:flex;gap:8px;grid-column:1/-1}.battle-buttons button:first-child{background:#376a62;border-color:#76bfa6;flex:1;font-weight:bold}.battle-buttons button:last-child{background:transparent;color:#c0aebc}.battle-console>.hint{grid-column:1/-1;margin:0}.battle-details{margin-top:12px;background:#101c2c;padding:12px;border-radius:10px}.battle-details summary{color:#a9c0d9;font-size:12px}.team-condition{display:flex;gap:8px;flex-wrap:wrap;padding:10px;font-size:11px}.battle-result{text-align:center;padding:15px;border:1px solid #6d9990;border-radius:12px;background:#24403d}
@@ -1133,7 +1413,9 @@ const button=(text,action,data='',disabled=false)=>
         ${disabled||busy?'disabled':''}>${text}</button>`;
 
 function image(p) {
-    return `<span class="variant-sprite ${p.prism?'prism-sprite':''}"><img${allovaActorAttribute(savedSpecies(p),false,p.shiny||p.prism)} src="${esc(p.sprite)}" data-fallback="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${(p.shiny||p.set?.shiny)?'shiny/':''}${p.id}.png" alt="${esc(title(p.name))}" loading="lazy" referrerpolicy="no-referrer"></span>${p.prism?'<span class="variant-label">🌈 Prism</span>':(p.shiny||p.set?.shiny)?'<span class="variant-label">✨ Shiny</span>':''}`;
+    const s=savedSpecies(p),shiny=!!(p.shiny||p.set?.shiny||p.prism);
+    const sources=s?spriteSources(s,false,shiny):[p.sprite];
+    return `<span class="variant-sprite ${p.prism?'prism-sprite':''}">${spriteTag(sources,title(p.name),'',allovaActorAttribute(s,false,shiny)+' loading="lazy"')}</span>${p.prism?'<span class="variant-label">🌈 Prism</span>':(p.shiny||p.set?.shiny)?'<span class="variant-label">✨ Shiny</span>':''}`;
 }
 
 function referenceLinks(p) {
@@ -1332,7 +1614,7 @@ function render() {
     if(tab==='settings') html=settingsHTML();
     if(evolvingId) html=evolutionHTML();
     const tip=root.querySelector('#battle-info-tooltip');if(tip)tip.hidden=true;
-    $('content').innerHTML=html;syncAllovaVisuals();
+    $('content').innerHTML=html;syncSprites();
     installEditorPickers();
     enhanceMoveFilters();
     root.querySelectorAll('.sim-choice').forEach(refreshSelectedInfo);
@@ -1705,7 +1987,14 @@ root.addEventListener('change',event=>{
 });
 
 root.addEventListener('change',allovaUIChange);
-root.addEventListener('error',event=>{const img=event.target;if(img.tagName==='IMG'&&img.dataset.fallback){if(img.dataset.allovaActor&&img.dataset.allovaStill&&img.src!==img.dataset.allovaStill){img.dataset.allovaAnimationFailed='true';img.src=img.dataset.allovaStill;img.style.translate='';img.style.rotate='';img.style.scale='';return;}if(img.src.startsWith('https://armageddonallova.win/database/art/')){delete img.dataset.fallback;delete img.dataset.lastFallback;img.style.opacity='.35';img.alt+=' (art unavailable)';return;}const url=img.dataset.fallback;if(img.dataset.lastFallback){img.dataset.fallback=img.dataset.lastFallback;delete img.dataset.lastFallback;}else delete img.dataset.fallback;img.src=url;const warning=img.parentElement.querySelector('.sprite-warning');if(warning)warning.hidden=false;}},true);
+// The Allova player swaps in preloaded animation frames after the still loads.
+root.addEventListener('error',event=>{
+    const img=event.target;
+    if(!img.dataset?.allovaStill||img.dataset.allovaAnimationFailed||img.onerror||img.src===img.dataset.allovaStill)return;
+    img.dataset.allovaAnimationFailed='true';
+    img.style.translate=img.style.rotate=img.style.scale='';
+    loadSprite(img);
+},true);
 
 $('file').addEventListener('change',()=>{
     const file=$('file').files[0];
@@ -1887,7 +2176,7 @@ function onlineAction(action){if(!action.startsWith('online'))return false;const
 setInterval(async()=>{if(onlinePolling||busy||document.hidden||!get('online-enabled',false)||!get('online-key','')||(!onlineRoom&&!get('online-room','')))return;onlinePolling=true;try{await refreshOnline();}catch(e){onlineError=e.message;if(tab==='online')render();}finally{onlinePolling=false;}},3000);
 
 let allovaCatalog=null,allovaSearch='';
-function allovaHTML(){if(!allovaCatalog)return `<h2>Allova Dex</h2><p>Browse Allova's Pokémon and Unbound forms from the canonical database.</p><p>Allova Pokémon, abilities, moves, Food typing and Unbound forms are enabled in this mashup. Buy the reusable Unbinding Orb in the Shop to unlock Unbound in battle.</p>${button('Load Allova Dex','onlineLoadAllova')}`;const q=allovaSearch.toLowerCase(),rows=allovaCatalog.pokemon.filter(p=>[p.name,...p.types,...p.abilities.map(a=>a.name)].join(' ').toLowerCase().includes(q));return `<h2>Allova Dex · ${allovaCatalog.pokemon.length} species</h2><p>Allova mechanics enabled · source database + November 9 cattle update.</p><div class="row"><input id="allovaSearch" placeholder="Name, type, or ability" value="${esc(allovaSearch)}">${button('Search','onlineSearchAllova')}</div><div class="grid">${rows.map(p=>`<article class="tile"><small>Allova #${p.dex}</small><img loading="lazy" style="height:140px;width:100%;object-fit:contain" src="https://armageddonallova.win${esc(p.artwork.normal.front)}" alt="${esc(p.name)}"><h3>${esc(p.name)}</h3><small>${esc((savedSpecies(p)?.types||p.types).join(' / '))} · BST ${p.bst}</small><p>${esc(p.description)}</p><details><summary>Abilities and moves</summary>${p.abilities.map(a=>`<p><strong>${esc(a.name)} · ${esc(a.slot)}</strong><br>${esc(a.description)}</p>`).join('')}<p>${p.moves.map(esc).join(', ')}</p></details>${p.forms.map(f=>`<details><summary>${esc(f.name)} · BST ${f.bst}</summary><img loading="lazy" style="height:140px;width:100%;object-fit:contain" src="https://armageddonallova.win${esc(f.artwork.normal.front)}" alt="${esc(f.name)}"><p>${esc(f.types.join(' / '))}</p><p>Signature: ${f.signatureMoves.map(esc).join(', ')}</p></details>`).join('')}<p><a href="https://armageddonallova.win/database/pokemon/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener noreferrer">Allova Database ↗</a></p></article>`).join('')}</div>`;}
+function allovaHTML(){if(!allovaCatalog)return `<h2>Allova Dex</h2><p>Browse Allova's Pokémon and Unbound forms from the canonical database.</p><p>Allova Pokémon, abilities, moves, Food typing and Unbound forms are enabled in this mashup. Buy the reusable Unbinding Orb in the Shop to unlock Unbound in battle.</p>${button('Load Allova Dex','onlineLoadAllova')}`;const q=allovaSearch.toLowerCase(),rows=allovaCatalog.pokemon.filter(p=>[p.name,...p.types,...p.abilities.map(a=>a.name)].join(' ').toLowerCase().includes(q));return `<h2>Allova Dex · ${allovaCatalog.pokemon.length} species</h2><p>Allova mechanics enabled · source database + November 9 cattle update.</p><div class="row"><input id="allovaSearch" placeholder="Name, type, or ability" value="${esc(allovaSearch)}">${button('Search','onlineSearchAllova')}</div><div class="grid">${rows.map(p=>`<article class="tile"><small>Allova #${p.dex}</small>${spriteTag(['https://armageddonallova.win'+p.artwork.normal.front],p.name,'dex-sprite',' loading="lazy"')}<h3>${esc(p.name)}</h3><small>${esc((savedSpecies(p)?.types||p.types).join(' / '))} · BST ${p.bst}</small><p>${esc(p.description)}</p><details><summary>Abilities and moves</summary>${p.abilities.map(a=>`<p><strong>${esc(a.name)} · ${esc(a.slot)}</strong><br>${esc(a.description)}</p>`).join('')}<p>${p.moves.map(esc).join(', ')}</p></details>${p.forms.map(f=>`<details><summary>${esc(f.name)} · BST ${f.bst}</summary>${spriteTag(['https://armageddonallova.win'+f.artwork.normal.front],f.name,'dex-sprite',' loading="lazy"')}<p>${esc(f.types.join(' / '))}</p><p>Signature: ${f.signatureMoves.map(esc).join(', ')}</p></details>`).join('')}<p><a href="https://armageddonallova.win/database/pokemon/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener noreferrer">Allova Database ↗</a></p></article>`).join('')}</div>`;}
 
 let timer;
 
