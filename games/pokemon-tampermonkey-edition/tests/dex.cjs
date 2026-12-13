@@ -28,24 +28,54 @@ const source=fs.readFileSync(path.join(__dirname,'../Pokemon-Tampermonkey-Editio
             });
         });
         await page.evaluate(source.replace(/\}\)\(\);\s*$/, `
-            window.dexTest={root,dialog,localAllovaEntries,drawDexPortrait,onlineEnabled,onlineAPI};
+            window.dexTest={root,dialog,localAllovaEntries,onlineEnabled,onlineAPI,
+                allovaActors,allovaObserver,startAllova,stopAllova,allovaView,AllovaVisual,ALLOVA_FRONT_POSES};
         })();`));
         const click=selector=>page.evaluate(sel=>dexTest.root.querySelector(sel).click(),selector);
         await page.evaluate(()=>dexTest.dialog.showModal());
         await click('[data-tab="allova"]');
-        await page.waitForFunction(()=>dexTest.root.querySelector('canvas.dex-sprite')?.getContext('2d').getImageData(0,0,160,160).data.some(n=>n));
+        await page.waitForFunction(()=>dexTest.allovaActors.get(dexTest.root.querySelector('canvas.dex-sprite'))?.scene?.clock.snapshot().time>100);
+        assert.ok(await page.evaluate(()=>dexTest.allovaActors.size<30),'Only visible cards should animate');
         const info=await page.evaluate(async()=>{
             const entries=dexTest.localAllovaEntries();
             const forms=entries.flatMap(p=>p.forms);
             const portraits=[...dexTest.root.querySelectorAll('canvas.dex-sprite')];
-            await Promise.all(portraits.map(dexTest.drawDexPortrait));
-            const empty=portraits.filter(c=>!c.isConnected||!c.getContext('2d').getImageData(0,0,160,160).data.some(n=>n));
-            return [entries.length,forms.length,portraits.length,empty.length,
+            const {allovaObserver,allovaActors,startAllova,stopAllova,allovaView,AllovaVisual,ALLOVA_FRONT_POSES}=dexTest;
+            allovaObserver.disconnect();
+            for(const c of allovaActors.keys())stopAllova(c);
+            // Exercise the actual player for every card, including collapsed forms.
+            const seen=new Set();
+            for(let i=0;i<portraits.length;i+=8)await Promise.all(portraits.slice(i,i+8).map(async c=>{
+                const mon=JSON.parse(c.dataset.allovaActor),view=allovaView(mon);
+                await startAllova(c);
+                const actor=allovaActors.get(c);
+                if(!actor?.scene||new Set(Object.values(actor.art)).size!==view.keys.length)
+                    throw Error('Missing artwork for '+c.getAttribute('aria-label'));
+                for(const key of view.keys){
+                    if(!actor.art[key].width||!ALLOVA_FRONT_POSES[key])throw Error('Invalid frame '+key);
+                    seen.add(key);
+                }
+                const pixels=()=>c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+                const {scene}=actor;
+                scene.clock.reset();
+                scene.paint(0,false);
+                const first=pixels();
+                scene.paint(360,false);
+                const action=pixels();
+                if(!first.some(Boolean)||!action.some(Boolean)||!action.some((v,i)=>v!==first[i]))
+                    throw Error('Still or blank animation for '+c.getAttribute('aria-label'));
+                scene.paint(AllovaVisual.ENTRANCE_DURATION+1999,false);
+                if(!scene.clock.snapshot().resting)throw Error('Missing pause');
+                scene.paint(AllovaVisual.ENTRANCE_DURATION+2000,false);
+                if(scene.clock.snapshot().cycle!==1)throw Error('Did not loop');
+                stopAllova(c);
+            }));
+            return [entries.length,forms.length,portraits.length,seen.size,allovaActors.size,
                 entries.every((p,i)=>p.dexNumber===i+1&&p.moves.length&&p.moves.every(Boolean)&&p.moves.length===new Set(p.moves).size),
                 [...entries,...forms].every(p=>p.bst>0&&p.abilities.every(a=>a.description)&&p.description),
                 forms.every(f=>f.signatureMoves.length&&f.signatureMoves.every(Boolean))];
         });
-        assert.deepEqual(info,[173,79,252,0,true,true,true]);
+        assert.deepEqual(info,[173,79,252,758,0,true,true,true]);
         const search=value=>page.evaluate(q=>{
             const field=dexTest.root.getElementById('allovaSearch');
             field.value=q;
@@ -70,6 +100,6 @@ const source=fs.readFileSync(path.join(__dirname,'../Pokemon-Tampermonkey-Editio
         assert.deepEqual(await page.evaluate(()=>calls),[]);
         assert.deepEqual(requests,[]);
         assert.deepEqual(errors,[]);
-        console.log('Offline Dex passed for 173 species, 79 forms, 252 portraits, search and opt-in isolation');
+        console.log('Offline Dex passed for 173 species, 79 forms, 758 poses, playback, search and opt-in isolation');
     }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

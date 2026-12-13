@@ -1,6 +1,6 @@
 # Pokémon · Tampermonkey Edition
 
-Version **8.1.3**
+Version **8.1.4**
 
 Gen 1–9 + Allova; Food, staged status effects, Unbound forms, Mega/Z/Max/Tera, NPC battles and room-code multiplayer.
 
@@ -12,7 +12,13 @@ For a new installation, open [Pokemon-Tampermonkey-Edition.user.js](Pokemon-Tamp
 
 ## Allova Dex
 
-Open **Allova Dex** to browse all 173 species and 79 Unbound forms. Search by Dex number, name, type, ability or move. Expand a card for base stats, ability descriptions, moves and Unbound details. The script includes the catalog and 252 front-view thumbnails from the [Allova database](https://armageddonallova.win/database/pokemon). Browsing and searching work without a network connection, a player key or multiplayer access. **Full entry online** opens the external database if you choose to visit it.
+Open **Allova Dex** to browse all 173 species and 79 Unbound forms. Search by Dex number, name, type, ability or move. Expand a card for base stats, ability descriptions, moves and Unbound details. The script includes the catalog and 758 regular front poses from the [Allova database](https://armageddonallova.win/database/pokemon). Browsing, searching and animations work without a network connection, a player key or multiplayer access. **Full entry online** opens the external database if you choose to visit it.
+
+## Allova animations
+
+The battle, collection and Dex use the Allova database’s [entrance engine](https://armageddonallova.win/database/visuals/entrance-engine.js), [pose catalog](https://armageddonallova.win/database/visuals/catalog.js), [shiny reveal](https://armageddonallova.win/database/visuals/shiny-reveal.js) and [Prism renderer](https://armageddonallova.win/database/visuals/prism-renderer.js). The script bundles these modules. It uses the [database clock](https://armageddonallova.win/database/visuals/pokemon-visual.js) to repeat each entrance after a two-second pause. Prism reflections continue between entrances. Reduced motion shows a resting pose. Offscreen cards stop playing.
+
+Regular front poses are bundled as compact WebP images up to 128 pixels per side. Back views, shiny art and Prism poses need an internet connection on first use in a page session. Allow Tampermonkey image access to `armageddonallova.win` if prompted. Multiplayer can stay off. A missing pose falls back to an available drawing. If an entire set fails, the game tries the original still artwork.
 
 ## Sprite recovery
 
@@ -20,7 +26,7 @@ The game tries animated [PokéAPI sprites](https://pokeapi.github.io/sprites/) f
 
 If a page blocks an image, the script can retry through Tampermonkey. Approve image access to `raw.githubusercontent.com`, `img.pokemondb.net`, `play.pokemonshowdown.com` and `armageddonallova.win` when prompted. These retries use anonymous requests and a temporary in-memory cache. The multiplayer setting stays separate.
 
-Pages that reject both data and blob images can show a still frame on a canvas. Battle effects use their own layer and respect reduced motion. If all sources fail, select **Retry art** after connectivity returns. Outside the Dex, the game needs network access to fetch uncached art.
+Pages that reject both data and blob images can show a still frame on a canvas. Battle effects use their own layer and respect reduced motion. If all sources fail, select **Retry art** after connectivity returns. The game needs network access for uncached external artwork.
 
 ## Interface tutorial
 
@@ -48,9 +54,9 @@ The client uses the service's `fclm-8-allova-v3` room ruleset. In 8.1.2 the cust
 
 ## Verification
 
-Version 8.1.3 passed JavaScript syntax checks and the [Dex](tests/dex.cjs) and [sprite](tests/sprites.cjs) Chromium suites. The offline test blocks network traffic and checks the species, forms, portraits, search and connection controls. The sprite suite covers direct loading, restricted pages, animation fallbacks, trainer portraits, form changes, stale requests, cache reuse, manual retry and move effects.
+Version 8.1.4 passed JavaScript syntax checks and the [Dex](tests/dex.cjs) and [sprite](tests/sprites.cjs) Chromium suites. The offline test blocks network traffic and checks each of the 252 animations, all 758 bundled poses, search and connection controls. The sprite test checks pose references across 1,008 views, Prism playback and reduced motion. It also covers direct loading, restricted pages, animation fallbacks, trainer portraits, form changes, stale requests, cache reuse, manual retry and move effects.
 
-The published service returned a successful health response with the matching room ruleset. A separate integration check used two Chromium clients, the service source and a temporary local database to register players, join a room, resolve a battle turn and complete a trade. The checks used simulated Tampermonkey APIs. They did not create live accounts or test a live match.
+In 8.1.3 the published service returned a successful health response with the matching room ruleset. A separate integration check used two Chromium clients, the service source and a temporary local database to register players, join a room, resolve a battle turn and complete a trade. The checks used simulated Tampermonkey APIs. They did not create live accounts or test a live match.
 
 With Node.js, Playwright and its Chromium browser installed, run `node tests/dex.cjs` and `node tests/sprites.cjs` from this directory. Set `CHROMIUM_PATH` to use a specific Chromium executable.
 

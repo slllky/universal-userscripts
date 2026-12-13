@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.1.4 — Allova animations
+
+- Play the Allova database’s species-specific entrances and shiny reveals in battle and in the collection. Apply moving Prism reflections to the sprite itself.
+- Animate all 173 species and 79 Unbound forms in the offline Dex using 758 bundled front poses.
+- Resolve each frame through the database catalog. Recover back and shiny views through Tampermonkey when a page blocks external images.
+- Pause offscreen playback, respect reduced motion and release old frames when switching. Keep save data and multiplayer settings unchanged.
+
 ## 8.1.3 — Offline Allova Dex and multiplayer connection
 
 - Open the Dex directly from the bundled catalog. Include front artwork for every species and Unbound form. Search locally by number, name, type, ability or move.

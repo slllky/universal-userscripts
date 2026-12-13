@@ -7,7 +7,29 @@ const source=fs.readFileSync(path.join(__dirname,'../Pokemon-Tampermonkey-Editio
 // Expose the closed shadow root in the test copy only.
 const instrumented=source.replace(/\}\)\(\);\s*$/, `
 window.game={
-    root,render,allowedSprite,spriteSources,TRAINERS,
+    root,render,allowedSprite,spriteSources,TRAINERS,allovaActors,get reduced(){return allovaReduced;},
+    verifyAllova(){
+        const views=Object.entries(AllovaVisual.VISUAL_METADATA.views);
+        for(const [id,view] of views){
+            const [num,form,palette,side]=id.split(':');
+            const mon={id:Number(num),unbound:form==='unbound',shiny:palette==='shiny',back:side==='back'};
+            if(allovaView(mon)!==view)throw Error('Incorrect view '+id);
+            for(const key of view.keys){
+                if(!allowedSprite(ALLOVA_ORIGIN+view.assets[key]))throw Error('Unreachable pose '+key);
+            }
+            for(let t=0;t<=AllovaVisual.ENTRANCE_DURATION;t+=10){
+                const pose=AllovaVisual.entrancePose(mon,t,{back:mon.back,release:false});
+                if(!view.keys.includes(pose.key))throw Error('Missing '+pose.key+' for '+id);
+            }
+        }
+        return views.length;
+    },
+    prism(){
+        const actor=root.querySelector('.battler.you');
+        actor.classList.add('prism-battler');
+        changeBattleSprite(actor,SPECIES.get(10174),true,true);
+    },
+    current(){return allovaActors.get(root.querySelector('.you canvas.allova-canvas'));},
     urls(id,back=false,shiny=false){return spriteSources(DEX.species.get(id),back,shiny);},
     lobby(){dialog.showModal();trainer=TRAINERS[0];tab='battle';render();},
     duel(){
@@ -81,7 +103,7 @@ async function test(browser,policy){
     const ready=(selector,n=1)=>page.waitForFunction(([selector,n])=>{
         const nodes=[...game.root.querySelectorAll(selector)];
         return nodes.length===n&&nodes.every(el=>el.tagName==='IMG'?el.naturalWidth>0:
-            el.tagName==='CANVAS'&&el.getContext('2d').getImageData(0,0,1,1).data[3]>0);
+            el.tagName==='CANVAS'&&el.getContext('2d').getImageData(0,0,el.width,el.height).data.some(Boolean));
     },[selector,n],{timeout:8000});
     await page.evaluate(()=>game.lobby());
     await ready('.trainer-sprite');
@@ -97,6 +119,8 @@ async function test(browser,policy){
         assert.match(await page.evaluate(()=>game.urls('charizardmegax',true,true)[0]),/back\/shiny\/10034.gif$/);
         assert.equal(await page.evaluate(()=>game.allowedSprite('https://img.pokemondb.net/sprites/../../bad')),false);
         assert.equal(await page.evaluate(()=>game.allowedSprite('https://fake.test/sprites/ani/eevee.gif')),false);
+        assert.equal(await page.evaluate(()=>game.allowedSprite('https://armageddonallova.win/assets/mon9999.png')),false);
+        assert.equal(await page.evaluate(()=>game.verifyAllova()),1008);
     }else if(policy==='blob:'){
         assert.equal(await page.evaluate(()=>game.root.querySelectorAll('img[src^="blob:"]').length),2);
     }else if(policy==="'none'"){
@@ -106,6 +130,27 @@ async function test(browser,policy){
         await page.evaluate(()=>game.swap('charizardgmax'));
         await ready('.you .battle-sprite');
         assert.match(await page.evaluate(()=>calls.at(-1)),/back\/shiny\/10196.gif$/);
+        await page.evaluate(()=>game.prism());
+        await ready('.you .allova-canvas');
+        await page.waitForFunction(()=>game.current()?.scene?.clock.snapshot().time>100);
+        assert.ok(await page.evaluate(()=>calls.some(url=>url.endsWith('/mon174_shiny_back_action.webp'))));
+        assert.equal(await page.evaluate(()=>{
+            const {scene}=game.current(),c=game.root.querySelector('.you .allova-canvas');
+            scene.clock.reset();
+            scene.paint(0,false);
+            scene.paint(1500,false);
+            const a=c.toDataURL();
+            scene.paint(2000,false);
+            const moving=a!==c.toDataURL()&&scene.clock.snapshot().resting;
+            scene.paint(3500,false);
+            return moving&&scene.clock.snapshot().cycle===1;
+        }),true,'Prism reflections should move through the rest interval');
+        await page.emulateMedia({reducedMotion:'reduce'});
+        await page.waitForFunction(()=>game.reduced&&game.current().scene.clock.snapshot().time===0);
+        await page.waitForTimeout(100);
+        assert.equal(await page.evaluate(()=>game.current().scene.clock.snapshot().time),0);
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.waitForFunction(()=>game.current().scene.clock.snapshot().time>50);
     }else{
         assert.equal(await page.evaluate(()=>calls.length),3);
         await page.evaluate(()=>game.render());
@@ -118,11 +163,12 @@ async function test(browser,policy){
         await page.waitForFunction(()=>window.complete);
         await page.evaluate(()=>{mode='ok';game.swap('verdirun')});
         await ready('.you .battle-sprite');
-        assert.match(await page.evaluate(()=>calls.at(-1)),/armageddonallova.win\/database\/art\//);
+        assert.ok(await page.evaluate(()=>calls.includes('https://armageddonallova.win/assets/hd-linework/256/mon1_shiny_back_action.webp')));
         await page.evaluate(()=>complete());
         await page.waitForTimeout(60);
-        assert.match(await page.evaluate(()=>game.root.querySelector('.you img').alt),/Verdirun/);
+        assert.match(await page.evaluate(()=>game.root.querySelector('.you canvas').getAttribute('aria-label')),/Verdirun/);
         await page.evaluate(()=>{mode='offline';game.swap('charmander')});
+        assert.equal(await page.evaluate(()=>game.allovaActors.size),0);
         await page.waitForFunction(()=>game.root.querySelector('.sprite-retry'));
         await page.evaluate(()=>{mode='ok';game.root.querySelector('.sprite-retry').click()});
         await ready('.you .battle-sprite');
