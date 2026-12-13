@@ -20,7 +20,7 @@ const BeatPanel = (() => {
 
   function mount(root, {
     settings,moves,lines,riders={beat:'Beat'},signatures={},duets=[],lineMoves={},tracks=[],portraits:initialPortraits={},
-    onChange,onMove,onJump,onRadio,onVolume,onTrack,onStationStep,onOrder,onTourStart,onTourNext,onTourStop,onSteer,onRival,onArrangement,onPad
+    tutorialOptions,onChange,onMove,onJump,onRadio,onVolume,onTrack,onStationStep,onOrder,onTourStart,onTourNext,onTourStop,onSteer,onRival,onArrangement,onPad
   }) {
     const doc = root.ownerDocument;
     const ui = doc.createElement('div');
@@ -36,7 +36,8 @@ const BeatPanel = (() => {
       <section class="bt-deck" id="bt-deck" role="dialog" aria-labelledby="bt-title" hidden>
         <header class="bt-head">
           <div class="bt-heading"><h2 id="bt-title">Beat <em>FM</em></h2>
-            <span aria-hidden="true" class="bt-vents"></span></div>
+            <span aria-hidden="true" class="bt-vents"></span>
+            <button type="button" class="bt-tutorial" aria-haspopup="dialog" hidden>Tutorial</button></div>
           <button type="button" class="bt-close" aria-label="Close Beat FM controls" title="Close">×</button>
           <div class="bt-counter">
             <span aria-hidden="true" class="bt-spool"></span>
@@ -51,7 +52,7 @@ const BeatPanel = (() => {
             <button type="button" class="bt-featured" hidden><span>Run signature</span><strong></strong><i aria-hidden="true">▷</i></button>
             <div class="bt-select bt-partner"><label for="bt-control-partner">Duet partner</label><select id="bt-control-partner"></select></div>
             <div class="bt-switches"><div data-field="ambient"></div></div>
-            <div data-field="mode"></div><p class="bt-manual-help">Practice skatepark: arrows to navigate, follow four numbered markers for a lap; G near the rail to grind. Manual: choose Steer now, then arrow keys to skate, Space to jump, G to grind, T to tag. Keys do not override text fields or menu controls.</p><button type="button" class="bt-steer">Steer now</button><div class="bt-step-pad" role="group" aria-label="Tap steering"><p>Tap to step (manual or practice yard)</p><button type="button" data-pad="up" aria-label="Step up">↑</button><button type="button" data-pad="left" aria-label="Step left">←</button><button type="button" data-pad="down" aria-label="Step down">↓</button><button type="button" data-pad="right" aria-label="Step right">→</button></div><div data-field="district"></div><p class="bt-page-backdrop" hidden>Page exploration / practice park temporarily hides your park backdrop. Your chosen park returns when you leave this mode.</p><button type="button" class="bt-rival">Start / stop live rival (45s)</button><button type="button" class="bt-rival-crew">Challenge rival crew relay</button><p class="bt-rival-status">Local exhibition: score earned from live tricks, separate from tour unlocks.</p><section class="bt-tour"><h3>District tour</h3><p class="bt-tour-progress"></p><button type="button" class="bt-tour-start">Start / resume tour</button><button type="button" class="bt-tour-next" disabled>Next district</button><button type="button" class="bt-tour-stop">Leave tour</button></section>
+            <div data-field="mode"></div><p class="bt-manual-help">Practice skatepark: arrows to navigate, follow four numbered markers for a lap; G near the rail to grind. Manual: choose Steer now, then arrow keys to skate, Space to jump, G to grind, T to tag. Keys do not override text fields or menu controls.</p><button type="button" class="bt-steer">Steer now</button><div class="bt-step-pad" role="group" aria-label="Tap steering"><p>Tap to step (manual or practice yard)</p><button type="button" data-pad="up" aria-label="Step up">↑</button><button type="button" data-pad="left" aria-label="Step left">←</button><button type="button" data-pad="down" aria-label="Step down">↓</button><button type="button" data-pad="right" aria-label="Step right">→</button></div><div data-field="district"></div><p class="bt-page-backdrop" hidden>Page exploration / practice park temporarily hides your park backdrop. Your chosen park returns when you leave this mode.</p><div class="bt-challenges"><button type="button" class="bt-rival">Start / stop live rival (45s)</button><button type="button" class="bt-rival-crew">Challenge rival crew relay</button></div><p class="bt-rival-status">Local exhibition: score earned from live tricks, separate from tour unlocks.</p><section class="bt-tour"><h3>District tour</h3><p class="bt-tour-progress"></p><button type="button" class="bt-tour-start">Start / resume tour</button><button type="button" class="bt-tour-next" disabled>Next district</button><button type="button" class="bt-tour-stop">Leave tour</button></section>
             <p>Page exploration hops between visible content edges. It only samples nearby layout, never page text or inputs. Empty pages use the floor.</p><p class="bt-trail-help" hidden>Move your cursor to leave paint cans for your skater.</p>
             <div data-field="delay" hidden></div>
             <button type="button" class="bt-hop">Jump to another tab <span aria-hidden="true">↗</span></button>
@@ -397,12 +398,12 @@ const BeatPanel = (() => {
       pages.scrollTop = 0;
       if (focus) tab.focus();
     }
-    function open() {
+    function open(focus = true) {
       if (!panel.hidden) return;
       panel.hidden = false;
       dial.setAttribute('aria-expanded','true');
       dial.setAttribute('aria-label','Close Beat FM controls');
-      activeTab.focus();
+      if (focus) activeTab.focus();
       doc.addEventListener('pointerdown',outside,true);
     }
     function close(restoreFocus = true) {
@@ -441,8 +442,12 @@ const BeatPanel = (() => {
     });
 
     // Our other companions mount directly on <html>. No observation of page content is needed.
+    const tutorial=tutorialOptions ? mountBeatTutorial({
+      root,ui,deck:panel,pages,open,close,activeTab:()=>activeTab,selectTab,...tutorialOptions
+    }) : null;
     function place() {
       ui.dataset.dock = doc.getElementById('rengoku-patrol') ? 'high' : doc.getElementById('aseerr-ooo-crew') ? 'middle' : 'low';
+      tutorial?.refresh();
     }
     const Observer = doc.defaultView?.MutationObserver;
     const dockObserver = Observer ? new Observer(place) : null;
@@ -450,8 +455,9 @@ const BeatPanel = (() => {
     dockObserver?.observe(doc.documentElement,{childList:true});
     sync({rider:'beat',partner:'auto',...settings});
     return {
-      open,close,toggle,isOpen:() => !panel.hidden,sync,stats,status,audio,station,portraits,tour,rival,arrangement,
+      tutorial,open,close,toggle,isOpen:() => !panel.hidden,sync,stats,status,audio,station,portraits,tour,rival,arrangement,
       destroy() {
+        tutorial?.finish();
         doc.removeEventListener('pointerdown',outside,true);
         dockObserver?.disconnect();
         ui.remove();

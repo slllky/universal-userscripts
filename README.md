@@ -16,7 +16,7 @@ Aseerr / slllky’s collection of **14 Tampermonkey scripts**, organized by what
 | Category | Script and details | Version | Source / install |
 |---|---|---|---|
 | Browser Companions | [Adventure Time — Ooo Crew](companions/ooo-crew/) | 1.3.0 | [.user.js](companions/ooo-crew/Adventure-Time-Ooo-Crew.user.js) |
-| Browser Companions | [Beat — Browser Skater](companions/beat/) | 4.1.0 | [.user.js](companions/beat/Beat-Browser-Skater.user.js) |
+| Browser Companions | [Beat — Browser Skater](companions/beat/) | 4.2.0 | [.user.js](companions/beat/Beat-Browser-Skater.user.js) |
 | Browser Companions | [Jake — Stretch Walker](companions/jake/) | 2.0.1 | [.user.js](companions/jake/Jake-Stretch-Walker.user.js) |
 | Browser Companions | [Rengoku — Bottom Patrol](companions/rengoku/) | 2.0.0 | [.user.js](companions/rengoku/Rengoku-Bottom-Patrol.user.js) |
 | Browser Companions | [RIFT — Cozy Companion](companions/rift/) | 1.2.0 | [.user.js](companions/rift/RIFT-Cozy-Companion.user.js) |
@@ -44,6 +44,8 @@ If GitHub cannot preview a large file, use **View raw** or **Download raw file**
 Keep one current source file per script; older versions belong in Git history. See [CONTRIBUTING.md](CONTRIBUTING.md) for the folder and update conventions.
 
 For Ooo Crew, choose **Update** on the existing entry to keep your crew and postcards. Replay the [spotlight tutorial](companions/ooo-crew/#spotlight-tutorial) from **OOO → Tutorial**.
+
+For Beat, update the existing entry to keep your settings, high score and District tour progress. Open the cassette and choose **Tutorial** to replay the [Beat FM spotlight tutorial](companions/beat/#spotlight-tutorial).
 
 For Pokémon, export your save before updating and replace the code in the existing Tampermonkey entry to retain that entry’s storage. Its automatic update URLs are disabled in this version. See the [Pokémon notes](games/pokemon-tampermonkey-edition/) for Allova animations, the offline Dex, sprite recovery, save migration and multiplayer setup.
 

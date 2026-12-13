@@ -6,7 +6,8 @@
   const prefix = 'beat-skater-v1:';
   const shared = !BEAT_PREVIEW && typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const fallback = new Map();
-  const persistentKeys = new Set(['settings','best-v2','volume-v2','track-v3','order-v3','tour-v4','arrangement-v4']);
+  const guideKey = 'tutorial-v1';
+  const persistentKeys = new Set([guideKey,'settings','best-v2','volume-v2','track-v3','order-v3','tour-v4','arrangement-v4']);
   function read(key, initial) {
     try {
       if (shared) return GM_getValue(prefix + key, initial);
@@ -62,7 +63,7 @@
   let summoningForMove = false;
   let raf = 0, frameTime = null, nextPaint = 0, ratio = 1, width = 1, height = 1, statsStamp = '';
   const cleanup = [];
-  let panel = null;
+  let panel = null, guiding = false;
   let order = validOrder(read('order-v3','sequence'));
   const radio = BeatAudio.create(window,{onTrack(track) {
     if (!panel) return;
@@ -82,7 +83,25 @@
   const clampVolume = value => typeof value === 'number' && Number.isFinite(value) ? Math.max(0,Math.min(1,value)) : .35;
   let volume = clampVolume(read('volume-v2',.35)), audioEpoch = 0;
   radio.setVolume(volume);
+  function startTutorial() {
+    if (guiding || disposed || suspended || document.hidden || document.fullscreenElement ||
+        document.querySelector('dialog[open]')) return;
+    if (panel.tutorial?.begin()) write(guideKey,true);
+  }
+  function offerTutorial() {
+    if (!view || !panel.tutorial || guiding || panel.isOpen() || rivalMatch?.active || world.settings.hidden ||
+        document.hidden || !document.hasFocus() || read(guideKey,false)) return;
+    // Avoid interrupting a form, another companion's dialog or a focused page control.
+    const focused=document.activeElement;
+    if (focused && focused!==document.body && focused!==document.documentElement) return;
+    startTutorial();
+  }
   panel = BeatPanel.mount(root, {
+    tutorialOptions:{preview:BEAT_PREVIEW,start:startTutorial,activity(active) {
+      guiding=active;
+      resetControls();
+      updateLoop();
+    }},
     settings:world.settings, moves:BeatEngine.moves, lines:BeatEngine.lines,
     tracks:BeatAudio.tracks, portraits, riders:BeatEngine.riders, signatures:BeatEngine.signatures,
     lineMoves:BeatEngine.lineMoves, duets:BeatEngine.duets,
@@ -234,7 +253,7 @@
   }
   function tick(now) {
     raf = 0;
-    if (!hasStage()) { updateLoop(); return; }
+    if (guiding || !hasStage()) { updateLoop(); return; }
     const interval=1000/60;
     if (frameTime === null || now >= nextPaint-.65) {
       // Don't drop every other refresh at 60 Hz; carry the display deadline
@@ -257,7 +276,7 @@
     raf = requestAnimationFrame(tick);
   }
   function updateLoop() {
-    if (!hasStage()) {
+    if (guiding || !hasStage()) {
       if (raf) cancelAnimationFrame(raf);
       raf = 0; frameTime = null; paint(); return;
     }
@@ -306,14 +325,14 @@
     }
   });
   listen(document,'pointermove',event => {
-    if (hasStage() && world.settings.mode === 'follow' && event.pointerType !== 'touch' && !event.composedPath().includes(host)) {
+    if (!guiding && hasStage() && world.settings.mode === 'follow' && event.pointerType !== 'touch' && !event.composedPath().includes(host)) {
       world.point(event.clientX,event.clientY);
     }
   }, {passive:true});
   function resetControls(){heldKeys.clear();world.steer(0,0);}
   function steering(){world.steer(Number(heldKeys.has('ArrowRight'))-Number(heldKeys.has('ArrowLeft')),Number(heldKeys.has('ArrowDown'))-Number(heldKeys.has('ArrowUp')));}
   function manualKey(event){
-    if(!hasStage()||!['manual','park'].includes(world.settings.mode)||event.altKey||event.ctrlKey||event.metaKey)return;
+    if(guiding||!hasStage()||!['manual','park'].includes(world.settings.mode)||event.altKey||event.ctrlKey||event.metaKey)return;
     const target=event.composedPath?.()[0]||event.target;
     if(target?.isContentEditable || target?.closest?.('input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')||(event.composedPath?.().includes(host)&&target!==canvas))return;
     const move={Space:'jump',KeyG:'grind',KeyT:'tag'}[event.code];
@@ -334,6 +353,8 @@
     updateLoop();
   }
   listen(document,'visibilitychange',visibility);
+  listen(document,'visibilitychange',offerTutorial);
+  listen(window,'focus',offerTutorial);
   listen(document,'fullscreenchange',visibility);
   listen(window,'pageshow',() => {
     suspended = false;
@@ -341,7 +362,7 @@
     resize(); updateLoop();
   });
   listen(window,'pagehide',event => {
-    suspended = true; quietRadio(); updateLoop();
+    suspended = true; panel.tutorial?.finish(); quietRadio(); updateLoop();
     if (!event.persisted) {
       disposed = true; pages.destroy();
       for (const off of cleanup.splice(0)) off();
@@ -354,8 +375,9 @@
     watch('track-v3',value => radio.select(value)), watch('order-v3',value => changeOrder(value,false)),
     watch('best-v2',value => { world.setBest(Math.max(world.best, Number(value) || 0)); scorePanel(); }));
   if (!BEAT_PREVIEW && typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('Beat: controls / bring here',bringAndOpen);
-    GM_registerMenuCommand('Beat: show / hide',() => apply({...read('settings',world.settings),hidden:!world.settings.hidden},true));
+    GM_registerMenuCommand('Beat: controls / bring here',()=>{if (!guiding) bringAndOpen();});
+    if (panel.tutorial) GM_registerMenuCommand('Beat: guided tutorial',startTutorial);
+    GM_registerMenuCommand('Beat: show / hide',() => {if (!guiding) apply({...read('settings',world.settings),hidden:!world.settings.hidden},true);});
   }
   async function decode(data) {
     if (typeof createImageBitmap === 'function') {
@@ -401,5 +423,6 @@
     view = new BeatDraw.Renderer(ctx,Object.fromEntries(entries));
     if (!world.settings.hidden && !suspended) pages.start();
     updateLoop();
-  }).catch(() => panel.status('Beat’s sprites could not load. Reload this page to try again.'));
+  }).catch(() => panel.status('Beat’s sprites could not load. Reload this page to try again.'))
+    .then(offerTutorial);
 })();

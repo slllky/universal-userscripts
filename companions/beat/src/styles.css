@@ -276,3 +276,103 @@
   .bt-switch input:checked + i::after,.bt-swatch::before { background: ButtonText; }
 }
 @media print { .bt-radio { display: none !important; } }
+
+/* Beat FM spotlight. Inherit the deck's selected paint color. */
+.bt-heading { gap:12px; padding-right:39px }
+.bt-radio .bt-tutorial {
+  flex:none; margin-left:auto; border:1px solid var(--bt-paint); border-radius:4px;
+  background:#232927; color:var(--bt-paint); padding:7px 9px;
+  font: bold 11px/1.1 var(--bt-mono); text-transform:uppercase; letter-spacing:.04em;
+}
+.bt-radio .bt-tutorial:hover { background:var(--bt-paint); color:var(--bt-ink) }
+.bt-radio .bt-tutorial:focus-visible { outline-color:#77b6ff }
+.bt-radio[data-guiding] .bt-deck { animation:none }
+.bt-radio[data-guiding] .bt-dial { transition:none; transform:none }
+.bt-radio .bt-walk:not([open]) { display:none }
+.bt-radio .bt-walk {
+  position:fixed; inset:0; padding:0; margin:0; border:0; width:100%; height:100%; max-width:none; max-height:none;
+  overflow:hidden; overscroll-behavior:contain; background:transparent; pointer-events:auto; color:var(--bt-ink);
+}
+.bt-walk::backdrop { background:transparent }
+.bt-spot {
+  position:absolute; border-radius:7px; outline:3px solid var(--bt-paint);
+  box-shadow:0 0 0 5px #131914,0 0 0 200vmax rgba(9,14,18,.74);
+}
+.bt-spot::after { content:''; position:absolute; border:8px solid transparent }
+.bt-spot[data-side=right]::after { left:100%; top:var(--tip); margin:-8px 0 0 1px; border-right-color:var(--bt-paint) }
+.bt-spot[data-side=below]::after { top:100%; left:var(--tip); margin:1px 0 0 -8px; border-bottom-color:var(--bt-paint) }
+.bt-spot[data-side=above]::after { bottom:100%; left:var(--tip); margin:0 0 1px -8px; border-top-color:var(--bt-paint) }
+.bt-note {
+  position:absolute; display:flex; flex-direction:column; border:2px solid #191e1c; border-radius:10px 10px 7px 7px;
+  background:var(--bt-paper); box-shadow:3px 4px 0 #111512,4px 5px 0 var(--bt-paint),4px 12px 24px #07080955;
+}
+.bt-note-head {
+  display:flex; flex:none; align-items:center; gap:9px; padding:12px 16px;
+  color:var(--bt-paper); font:bold 12px/1.2 var(--bt-mono); letter-spacing:.07em;
+  text-transform:uppercase; background:#2a3031; border-radius:8px 8px 0 0; box-shadow:inset 0 2px #666f69;
+}
+.bt-section { color:var(--bt-paint) }
+.bt-count { margin-left:auto; font-size:11px; letter-spacing:0 }
+.bt-progress { display:flex; flex:none; gap:3px; padding:0 14px 10px; background:#2a3031 }
+.bt-progress i { flex:1; height:4px; background:#5d6561; transform:skewX(-24deg) }
+.bt-progress .lit { background:var(--bt-paint) }
+.bt-copy { padding:16px 18px 0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.bt-copy h2 { font:italic 950 25px/1.05 "Arial Black",var(--bt-body); letter-spacing:-.046em; margin:0 0 9px }
+.bt-copy p { font:14px/1.46 var(--bt-body); margin:0 }
+.bt-navigation {
+  display:flex; flex:none; align-items:center; justify-content:end; gap:7px; margin:16px 16px 14px;
+  padding-top:12px; border-top:1px dashed #9da393;
+}
+.bt-radio .bt-navigation button {
+  padding:9px 12px; border:1px solid #777e71; border-bottom-width:3px; border-radius:5px;
+  background:#fffbee; color:#1c211d; font:700 13px/1.15 var(--bt-body);
+}
+.bt-radio .bt-navigation [data-guide=skip] {
+  margin-right:auto; font-size:12px; font-weight:500; padding:7px 0;
+  background:transparent; border:0; text-decoration:underline; text-underline-offset:3px;
+}
+.bt-radio .bt-navigation [data-guide=next] { background:var(--bt-paint); border-color:var(--bt-ink) }
+.bt-radio .bt-navigation button:hover:enabled { filter:brightness(.93) }
+.bt-radio .bt-navigation button:active:enabled { transform:translateY(1px) }
+/* Fit all five modes and both challenge buttons inside the deck. */
+[data-field="mode"] .bt-band { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) }
+[data-field="mode"] .bt-band label { grid-column:span 2 }
+[data-field="mode"] .bt-band label:nth-last-child(-n+2) { grid-column:span 3 }
+[data-field="mode"] .bt-band label span { height:100%; overflow-wrap:anywhere }
+.bt-challenges { display:flex; gap:5px; margin-top:10px }
+.bt-radio .bt-challenges button {
+  flex:1; min-width:0; padding:7px; font:700 12px/1.3 var(--bt-body); background:#fffbee;
+  border:1px solid #818976; border-bottom-width:3px; border-radius:4px;
+}
+.bt-radio .bt-challenges button:hover { background:#e5eaca }
+@media (max-width:416px),(max-height:620px) {
+  .bt-note-head { padding:9px 12px; gap:6px; font-size:11px }
+  .bt-progress { padding:0 12px 7px }
+  .bt-copy { padding:11px 12px 0 }
+  .bt-copy h2 { font-size:21px; margin-bottom:5px }
+  .bt-copy p { font-size:13px; line-height:1.35 }
+  .bt-navigation { margin:10px 11px; padding-top:8px; gap:5px }
+  .bt-radio .bt-navigation button { padding:8px; font-size:12px }
+  .bt-radio .bt-navigation [data-guide=skip] { font-size:11px }
+}
+@media (max-width:350px) {
+  .bt-heading h2 { font-size:31px }
+  .bt-heading { gap:4px }
+  .bt-radio .bt-tutorial { padding:7px 5px; font-size:10px }
+}
+@media (max-height:549px) {
+  .bt-radio[data-guiding] .bt-deck { left:8px!important; bottom:8px; max-height:calc(100dvh - 18px); max-width:calc(100vw - 18px) }
+  .bt-radio[data-guiding] .bt-head { padding:3px 11px 5px }
+  .bt-radio[data-guiding] .bt-heading { margin-bottom:0 }
+  .bt-radio[data-guiding] .bt-heading h2 { font-size:29px }
+  .bt-radio[data-guiding] .bt-close { top:7px }
+  .bt-radio[data-guiding] :is(.bt-counter,.bt-live,.bt-footer) { display:none!important }
+  .bt-radio[data-guiding] .bt-tutorial { padding:6px; font-size:10px }
+}
+@media (min-width:565px) and (max-height:549px) {
+  .bt-radio[data-guiding] .bt-deck { width:min(358px,calc(100vw - 295px)) }
+}
+@media (forced-colors:active) {
+  .bt-spot { outline:3px solid Highlight }
+  .bt-progress .lit { border-bottom:4px solid Highlight }
+}

@@ -1,10 +1,20 @@
 # Beat — Browser Skater
 
-**Version 4.1.0** · [Install or update in Tampermonkey](https://raw.githubusercontent.com/slllky/universal-userscripts/main/companions/beat/Beat-Browser-Skater.user.js) · [Hear the station sampler](docs/beat-fm-sampler.mp3)
+**Version 4.2.0** · [Install or update in Tampermonkey](https://raw.githubusercontent.com/slllky/universal-userscripts/main/companions/beat/Beat-Browser-Skater.user.js) · [Hear the station sampler](docs/beat-fm-sampler.mp3)
+
+## Spotlight tutorial
+
+After you install or update Beat, the first eligible page opens a 12-step guide. It highlights the cassette and takes you through **Crew**, **Tricks**, **Radio** and **Setup**. Use **Continue** and **Back** or the left and right arrow keys. Choose **Skip tutorial** or press **Esc** to leave at any time.
+
+Open the bottom-left cassette and choose **Tutorial** beside the Beat FM logo to replay it. You can also choose **Beat: guided tutorial** in Tampermonkey’s menu. Automatic startup waits for a focused, visible page and avoids focused form fields, open page dialogs, fullscreen, live matches and hidden skaters.
+
+Skating and the local rival timer pause while you look around. The guide leaves your rider, music settings, best score and District tour progress alone. When you finish or skip, Beat restores the deck, including the tab and scroll position if it was open. The [offline preview](Beat-Preview.html) remembers first use separately.
+
+## Crew and motion
 
 [See the original vs. smoother motion side by side](docs/Beat-4.1-Motion-Comparison.mp4)
 
-**New in 4.1:** 1,502 in-between sprite frames across all 15 riders and both Beat skins. The renderer draws at up to 60 fps and fits the new poses into the original animation intervals. Reduced Motion still holds poses. Intentional holds and hard cuts are preserved.
+The 4.1 update added 1,502 in-between sprite frames across all 15 riders and both Beat skins. The renderer draws at up to 60 fps and fits the new poses into the original animation intervals. Reduced Motion still holds poses. Intentional holds and hard cuts are preserved.
 
 Open the bottom-left cassette and pick **Yo-Yo** under **Crew**. Set his duet partner to **Corn**, leave **Free skate** and **Auto combos in Free skate** on, and give them four seconds. Yo-Yo opens with a crossover while Corn answers with a toe manual. The pair trade parts until they finish the seven-step Yo-Yo Exchange. The live card shows the performers and current step.
 
@@ -88,6 +98,8 @@ Run `node build.cjs` to rebuild the script, update metadata and preview. Motion 
 
 ## Validation
 
-The 4.1 build passed 96 automated checks, including all motion atlas bounds and representative drawing at 60 Hz and 144 Hz. Engine, UI integration, native rendering, save migration and cross-tab protocol tests run locally. Offline Web Audio rendering of all 15 tracks in all four arrangements produced finite non-silent output without clipping at default volume. Browser previews demonstrated page traversal, protected text input, crew routines and live AI scoring. Actual Tampermonkey installation, real hardware-key testing and subjective listening acceptance have not been verified in this environment. No denied computer-control operation was bypassed.
+Version 4.2.0 passed syntax validation and 96 automated tests covering the engine, soundtrack, deck, saved state, cross-tab behavior, drawing and packaged script. Playwright checks in Chromium and Firefox covered the packaged userscript with simulated storage and menu commands, plus the standalone preview. The checks used pointer and keyboard input across desktop, portrait and landscape sizes. They covered all 12 highlights, first use, replay, focus and scroll restoration, saved preferences, District tour progress and a running rival match. A live Tampermonkey installation was not tested.
+
+To repeat the browser checks with Playwright and its browsers available, run `node tests/tutorial.cjs` and `node tests/tutorial.cjs --firefox` after building. Set `CHROMIUM_PATH` to use a local Chromium executable.
 
 The shipped production entry retains its existing name, namespace, settings prefix and updater URLs. Separately delivered DRAFT scripts disable updates and isolate preferences; disable those when returning to the production entry. Do not run competing Beat versions together.

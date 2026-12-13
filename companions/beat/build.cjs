@@ -39,7 +39,7 @@ const bundles = Object.fromEntries(['remix','classic','street','gum','combo','yo
   }
   return [id,entry];
 }));
-const parts = ['park','engine','pages','audio','draw','tour','geometry','rival','panel','app'].map(id => read('src/' + id + '.js'));
+const parts = ['park','engine','pages','audio','draw','tour','geometry','rival','tutorial','panel','app'].map(id => read('src/' + id + '.js'));
 const app = parts.join('\n')
   .replace('/*BEAT_ART*/null',() => JSON.stringify(bundles))
   .replace('/*BEAT_CSS*/""',() => JSON.stringify(read('src/styles.css')));
