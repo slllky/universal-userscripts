@@ -85,10 +85,10 @@
   },
   {
     "name": "Pokémon · Tampermonkey Edition",
-    "version": "8.1.0",
+    "version": "8.1.1",
     "category": "games",
     "path": "games/pokemon-tampermonkey-edition/Pokemon-Tampermonkey-Edition.user.js",
-    "sha256": "4e5ea405fee21e668a25075316416084032f47d8e4cd4414cb4f8c59fa1b0df3"
+    "sha256": "7b6c1978bf08b030094adf355c987a21672543da9819c5e7a870d9a65dc89ae7"
   },
   {
     "name": "Soccer Ball & Cleat Cursor",

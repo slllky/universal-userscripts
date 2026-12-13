@@ -27,7 +27,7 @@ Aseerr / slllky’s collection of **14 Tampermonkey scripts**, organized by what
 | Visual Effects | [Typing Glitch](effects/typing-glitch/) | 1.0.1 | [.user.js](effects/typing-glitch/Typing-Glitch.user.js) |
 | Visual Effects | [Typing Hearts](effects/typing-hearts/) | 1.0.1 | [.user.js](effects/typing-hearts/Typing-Hearts.user.js) |
 | Visual Effects | [Universal Dark Mode & Custom Background](effects/universal-dark-mode-background/) | 1.1.0 | [.user.js](effects/universal-dark-mode-background/Universal-Dark-Mode-and-Custom-Background.user.js) · [ZIP](effects/universal-dark-mode-background/Universal-Dark-Mode-and-Custom-Background.zip) |
-| Browser Games | [Pokémon · Tampermonkey Edition](games/pokemon-tampermonkey-edition/) | 8.1.0 | [.user.js](games/pokemon-tampermonkey-edition/Pokemon-Tampermonkey-Edition.user.js) |
+| Browser Games | [Pokémon · Tampermonkey Edition](games/pokemon-tampermonkey-edition/) | 8.1.1 | [.user.js](games/pokemon-tampermonkey-edition/Pokemon-Tampermonkey-Edition.user.js) |
 | Browser Games | [Soccer Ball & Cleat Cursor](games/soccer-cleats/) | 1.1.0 | [.user.js](games/soccer-cleats/Soccer-Cleats.user.js) |
 
 ## Installation

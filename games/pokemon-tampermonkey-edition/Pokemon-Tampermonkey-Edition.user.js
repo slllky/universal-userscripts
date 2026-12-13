@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pokémon · Tampermonkey Edition
 // @namespace    slllky-pokemon-tampermonkey-edition
-// @version      8.1.0
+// @version      8.1.1
 // @updateURL     none
 // @downloadURL   none
 // @description  Gen 1–9 + Allova; Food, staged status effects, Unbound forms, Mega/Z/Max/Tera, NPC battles and room-code multiplayer.
@@ -11,6 +11,7 @@
 // @run-at       document-end
 // @noframes
 // @grant        GM_getValue
+// @grant        GM_registerMenuCommand
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @connect      pokeapi.co
@@ -1713,6 +1714,7 @@ $('file').addEventListener('change',()=>{
     if(file&&!active()) run(()=>importBackup(file));
 });
 
+let scriptTutorialActive=false;
 function minimize() {
     dialog.close();
     $('launcher').hidden=false;
@@ -1738,7 +1740,7 @@ $('launcher').onclick=()=>{
 };
 
 setInterval(()=>{
-    if(!dialog.open||document.hidden||tab!=='wild'||busy) return;
+    if(scriptTutorialActive||!dialog.open||document.hidden||tab!=='wild'||busy) return;
 
     if(nextAt) {
         const left=Math.max(0,Math.ceil((nextAt-Date.now())/1000));
@@ -1922,5 +1924,95 @@ migrateProgressAndForms();
 layout();
 observer.observe(document.body,{childList:true,subtree:true});
 render();
+
+    function mountScriptTutorial() {
+        const key='script-interface-spotlight-v1';
+        const steps=[
+            ['launcher','Open the userscript','Click the floating launcher on the webpage to open the script interface. It is separate from the website you are visiting.'],
+            ['nav','Navigate the interface','Use these tabs to access the different parts of the script. You can switch sections without navigating away from your webpage.'],
+            ['settings','Settings and preferences','The Settings tab contains connection preferences and save management. The tutorial does not alter any preferences.'],
+            ['connection','Online connections','Use this setting to manage optional online connectivity. Leave it disabled for offline use; the tutorial never connects to a server.'],
+            ['export','Back up your data','Export save file downloads a JSON backup of your saved progress. Keep it somewhere safe before changing browsers or computers.'],
+            ['import','Transfer or restore data','Import save file lets you select a JSON backup. Imports merge collection data, and wallet balances restore only into an unused wallet. No file is imported during this guide.'],
+            ['rules','Help and reference','The Rules tab contains the script’s built-in reference. This tutorial only explains the interface, not the rules or gameplay.'],
+            ['minimize','Return to the webpage','Click Minimize or press Escape in the main interface to close the panel and return to the webpage.'],
+            ['replay','Replay the tutorial','Use Tutorial in the header or the Tampermonkey menu to revisit this guide.']
+        ];
+        const launcher=document.createElement('button');launcher.id='aseerr-script-tutorial';launcher.type='button';launcher.textContent='Tutorial';launcher.title='Userscript interface tutorial';
+        dialog.querySelector('header').insertBefore(launcher,$('minimize'));
+        const overlay=document.createElement('dialog');overlay.id='aseerr-script-tour';overlay.setAttribute('aria-label','Userscript guided tutorial');
+        overlay.innerHTML='<div class="lt-halo"></div><div class="lt-arrow"></div><section class="lt-card"><div class="lt-count"></div><div class="lt-meter"><i></i></div><h2></h2><p></p><small></small><div class="lt-actions"><button type="button" data-action="skip">Skip tutorial</button><button type="button" data-action="back">Back</button><button type="button" data-action="next">Continue →</button></div></section>';
+        
+        const style=document.createElement('style');style.textContent=`
+            #aseerr-script-tutorial{margin-left:auto;margin-right:8px;color:#ddd6fe;background:#353540;border:1px solid #656570;border-radius:6px;padding:5px 9px;font:600 12px system-ui;cursor:pointer}
+            #aseerr-script-tour{position:fixed!important;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent!important;overflow:hidden!important;color-scheme:light;color:#203249;font:16px/1.5 system-ui;text-align:left}
+            #aseerr-script-tour:not([open]){display:none!important}
+            #aseerr-script-tour::backdrop{background:transparent}
+            #aseerr-script-tour .lt-halo{position:absolute;box-sizing:border-box;border:3px solid #ffd166;border-radius:8px;box-shadow:0 0 0 9999px rgba(4,17,32,.76),0 0 20px #ffcc55;pointer-events:none;transition:all .18s ease}
+            #aseerr-script-tour .lt-arrow{position:absolute;width:0;height:0;border:12px solid transparent;pointer-events:none}
+            #aseerr-script-tour .lt-card{position:absolute;box-sizing:border-box;width:min(420px,94vw);max-height:90vh;overflow:auto;padding:23px;background:white;border:1px solid #b7c9d8;border-radius:14px;box-shadow:0 18px 48px #0008;transition:top .18s ease,left .18s ease;color:#203249}
+            #aseerr-script-tour h2{font:700 23px/1.25 system-ui;margin:13px 0 8px;color:#12344c}
+            #aseerr-script-tour p{font:16px/1.5 system-ui;margin:10px 0 15px;color:#203249}
+            #aseerr-script-tour small{display:block;color:#50667a;font-size:12px}
+            #aseerr-script-tour .lt-count{font-size:13px;color:#50667a;font-weight:600}
+            #aseerr-script-tour .lt-meter{height:4px;margin-top:8px;background:#e1ebf2;border-radius:4px}
+            #aseerr-script-tour .lt-meter i{display:block;height:100%;background:#0875b8;border-radius:4px;transition:width .2s}
+            #aseerr-script-tour .lt-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:18px}
+            #aseerr-script-tour button{font:600 14px system-ui;border:1px solid #8ca5ba;border-radius:6px;padding:9px 12px;background:white;color:#173348;cursor:pointer}
+            #aseerr-script-tour button[data-action=next]{background:#07558c;color:white;border-color:#07558c}
+            #aseerr-script-tour button:disabled{opacity:.45;cursor:default}
+            @media(prefers-reduced-motion:reduce){#aseerr-script-tour *{transition:none!important}}
+            @media print{#aseerr-script-tutorial,#aseerr-script-tour{display:none!important}}
+        `;
+        root.append(style,overlay);
+        let active=false,index=0,target=null,serial=0;
+        const card=overlay.querySelector('.lt-card'),halo=overlay.querySelector('.lt-halo'),arrow=overlay.querySelector('.lt-arrow');
+        let originallyOpen=false,originalTab='';
+        function choose(kind){
+            if(kind==='launcher'){if(dialog.open)minimize();return $('launcher');}
+            if(!dialog.open){$('launcher').hidden=true;dialog.showModal();}
+            if(['settings','connection','export','import'].includes(kind)&&!busy&&tab!=='settings'){tab='settings';render();}
+            if(kind==='settings')return root.querySelector('[data-tab="settings"]');
+            if(kind==='rules')return root.querySelector('[data-tab="help"]');
+            if(kind==='connection')return root.querySelector('[data-action="onlineDisable"]')?.closest('section')||root.querySelector('[data-tab="settings"]');
+            if(kind==='export'||kind==='import')return root.querySelector('[data-action="'+kind+'"]')||root.querySelector('[data-tab="settings"]');
+            return kind==='replay'?launcher:$(kind);
+        }
+        function position(){
+            if(!active||!overlay.open)return;
+            const r=target?.getBoundingClientRect(),w=card.offsetWidth,h=card.offsetHeight,m=18;
+            if(!r||!r.width||!r.height){Object.assign(halo.style,{left:'0',top:'0',width:'0',height:'0',borderColor:'transparent'});arrow.hidden=true;card.style.left=Math.max(8,(innerWidth-w)/2)+'px';card.style.top=Math.max(8,(innerHeight-h)/2)+'px';return;}
+            const x=Math.max(0,r.left-5),y=Math.max(0,r.top-5),right=Math.min(innerWidth,r.right+5),bottom=Math.min(innerHeight,r.bottom+5);
+            Object.assign(halo.style,{left:x+'px',top:y+'px',width:Math.max(0,right-x)+'px',height:Math.max(0,bottom-y)+'px',borderColor:'#ffd166'});
+            const bound=(v,max)=>Math.max(m,Math.min(v,max-m));let left,top,side;
+            if(right+w+2*m<=innerWidth){left=right+m;top=bound((y+bottom-h)/2,innerHeight-h);side='left';}
+            else if(x-w-2*m>=0){left=x-w-m;top=bound((y+bottom-h)/2,innerHeight-h);side='right';}
+            else if(bottom+h+m<=innerHeight){left=bound((x+right-w)/2,innerWidth-w);top=bottom+m;side='top';}
+            else if(y-h-m>=0){left=bound((x+right-w)/2,innerWidth-w);top=y-h-m;side='bottom';}
+            else{left=bound((x+right-w)/2,innerWidth-w);top=bound(y+bottom>innerHeight?m:innerHeight-h-m,innerHeight-h);side='';}
+            card.style.left=left+'px';card.style.top=top+'px';arrow.hidden=!side;arrow.style.borderColor='transparent';
+            if(side){arrow.style['border'+({left:'Right',right:'Left',top:'Bottom',bottom:'Top'}[side])+'Color']='#fff';arrow.style.left=(side==='left'?left-24:side==='right'?left+w:Math.max(left+12,Math.min(left+w-36,(x+right)/2-12)))+'px';arrow.style.top=(side==='top'?top-24:side==='bottom'?top+h:Math.max(top+12,Math.min(top+h-36,(y+bottom)/2-12)))+'px';}
+        }
+        function renderTour(){
+            const token=++serial;if(overlay.open)overlay.close();
+            const [kind,title,body]=steps[index];target=choose(kind);target?.scrollIntoView({block:'nearest',inline:'nearest'});
+            card.querySelector('.lt-count').textContent='Step '+(index+1)+' of '+steps.length;card.querySelector('.lt-meter i').style.width=((index+1)/steps.length*100)+'%';
+            card.querySelector('h2').textContent=title;card.querySelector('p').textContent=body;card.querySelector('small').textContent='Highlighted on your current page · no settings or save data changed';
+            card.querySelector('[data-action=back]').disabled=index===0;card.querySelector('[data-action=next]').textContent=index===steps.length-1?'Finish':'Continue →';
+            overlay.showModal();position();requestAnimationFrame(()=>{if(serial===token)position();});card.querySelector('[data-action=next]').focus({preventScroll:true});
+        }
+        function finish(){if(!active)return;active=false;scriptTutorialActive=false;serial++;if(overlay.open)overlay.close();try{GM_setValue(key,true);}catch{}if(tab!==originalTab){tab=originalTab;render();}if(originallyOpen&&!dialog.open){$('launcher').hidden=true;dialog.showModal();}else if(!originallyOpen&&dialog.open)minimize();(originallyOpen?launcher:$('launcher')).focus({preventScroll:true});}
+        function start(){if(active||busy|| (typeof battle!=='undefined'&&battle&&!battle.done))return;originallyOpen=dialog.open;originalTab=tab;scriptTutorialActive=true;active=true;try{GM_setValue(key,true);}catch{}index=0;renderTour();}
+        launcher.onclick=start;overlay.addEventListener('click',event=>{const action=event.target.closest('button')?.dataset.action;if(action==='skip')finish();else if(action==='back'&&index>0){index--;renderTour();}else if(action==='next'){if(index===steps.length-1)finish();else{index++;renderTour();}}});
+        overlay.addEventListener('cancel',event=>{event.preventDefault();finish();});
+        window.addEventListener('resize',position);window.addEventListener('scroll',position,{passive:true,capture:true});
+        function auto(){try{if(!active&&!GM_getValue(key,false)&&document.visibilityState==='visible'&&!dialog.open&&!document.querySelector('dialog[open]'))start();}catch{}}
+        setTimeout(auto,1500);
+        GM_registerMenuCommand('Userscript — guided tutorial',start);
+    }
+
+
+
+    mountScriptTutorial();
 
 })();
