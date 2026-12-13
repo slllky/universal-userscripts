@@ -1,6 +1,6 @@
 # Adventure Time — Ooo Crew
 
-**Version 1.2.0** · A universal, self-contained companion crew for Tampermonkey.
+**Version 1.3.0** · A universal, self-contained companion crew for Tampermonkey.
 
 Finn and Jake celebrate together. Marceline plays a tiny concert. Gunter makes off with Jake’s snack. Eighteen selectable companions share the bottom of your browser, with real sprite frames, individual activities, coordinated scenes, and a small illustrated field guide.
 
@@ -16,9 +16,15 @@ Invite **Earl of Lemongrab** in **The crew** to try **Royal inspection** or **Un
 
 [Browse Lemongrab’s approved sprites](https://github.com/slllky/tampermonkey-art/tree/main/approved/ooo-crew/lemongrab) and [see the returning cast in motion](https://github.com/slllky/tampermonkey-art/tree/main/review/ooo-crew).
 
+## Spotlight tutorial
+
+The first time you use version 1.3.0, a ten-step tour highlights the controls in the field guide. It also appears for existing players after updating. Use **Continue** and **Back** or the arrow keys. **Skip tutorial** and **Esc** both leave the tour. The crew pauses while you look around. Your lineup, preferences and postcards stay as you left them.
+
+To replay, open **OOO → Tutorial** in the guide footer or choose **Ooo Crew — guided tutorial** in Tampermonkey’s menu. You return to the same chapter and scroll position when you finish. Automatic startup waits for a visible tab and avoids snoozed sites, focused text fields and open page dialogs.
+
 ## Updates
 
-Install version 1.2.0 once through the link below if you already have an older copy. Choose **Update** on the existing Ooo Crew entry to keep your party and postcards. The update checker ships with this version.
+Open the install link below and choose **Update** on the existing Ooo Crew entry to keep your party and postcards. If you already have version 1.2.0, you can also check for updates from the field guide.
 
 **Your world → Field guide updates** shows your update status and offers **Check for updates**. By default the crew checks a small version file on GitHub when a page opens or becomes visible, at most once a day across tabs under normal use. A newer version triggers a notice and an install link. Turn off **Daily update notices** to check manually. Tampermonkey also has its own native update controls.
 
@@ -26,7 +32,7 @@ Install version 1.2.0 once through the link below if you already have an older c
 
 1. Open the [install/update link](https://raw.githubusercontent.com/slllky/universal-userscripts/main/companions/ooo-crew/Adventure-Time-Ooo-Crew.user.js).
 2. Install in Tampermonkey. If the browser does not offer its install dialog, create a new userscript and paste in the complete file, or import the downloaded file.
-3. Reload an ordinary HTTP or HTTPS webpage. The **OOO** button appears at the bottom left; the field guide opens once on first installation.
+3. Reload an ordinary HTTP or HTTPS webpage. The **OOO** button appears at the bottom left. The spotlight tutorial opens on your first eligible page.
 
 This is a separate userscript with its own namespace and saves. The original [Jake — Stretch Walker](../jake/) is unchanged. **Disable that standalone Jake entry if you only want one Jake on screen.**
 
@@ -37,6 +43,7 @@ Want to try it first? Download [Ooo-Crew-Preview.html](Ooo-Crew-Preview.html) an
 | Control | What it does |
 |---|---|
 | OOO button / **Alt + Shift + O** | Open the field guide |
+| **Tutorial** in the guide footer | Replay the spotlight walkthrough |
 | Small pause button beside OOO | Freeze or resume the crew |
 | **The crew** | Invite/remove individuals, choose a party preset, or trigger a character’s trick |
 | **Adventures → Play mode** | Make the characters clickable; tap for a trick or drag to pick them up |
@@ -96,4 +103,4 @@ npm run test:render
 
 Building needs only Node; the two development dependencies are for DOM and canvas checks. The preview and userscript are generated from the same `src/` and `assets/` inputs. The optional Python extraction tool documents how the supplied sheets were selected and cleaned; it is not needed for normal builds.
 
-[TESTING.md](TESTING.md) records the checks and remaining limits. Live Tampermonkey/browser compatibility has not been verified. Browser-internal pages and extension-store restrictions remain outside ordinary universal matching.
+[TESTING.md](TESTING.md) records the checks and remaining limits. The tour was tested in Chromium and Firefox with simulated Tampermonkey APIs. Installation in a live extension remains unverified. Browser-internal pages and extension-store restrictions remain outside ordinary universal matching.

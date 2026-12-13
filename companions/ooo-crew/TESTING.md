@@ -1,6 +1,12 @@
-# Ooo Crew 1.2.0 validation
+# Ooo Crew 1.3.0 validation
 
-All 72 test entries passed against the compiled release. The tests run with Node, LinkeDOM and native canvas. A separate render pass exercised 96 combinations of state, size and Marceline style, all nine group scenes, and all 284 packed sprite frames.
+All 73 Node test entries passed against the compiled release. The tests run with Node, LinkeDOM and native canvas. A separate render pass exercised 96 combinations of state, size and Marceline style, all nine group scenes, and all 284 packed sprite frames.
+
+## Spotlight walkthrough
+
+The [browser test](tests/tutorial.cjs) runs the compiled script and the offline preview in Chromium and Firefox using simulated manager storage and menu commands. It checks all ten cards at 1180×780, 390×740, 320×480 and 640×360. Each highlight and card must stay on screen with visible text and accessible navigation.
+
+It also exercises a returning installation, replay from both entry points, Back, Continue, arrow keys, Finish, Skip and Escape. It checks focus, chapter and scroll restoration, preservation of play mode, preferences and postcards, and suppression of automatic startup on snoozed sites, in an active form and behind another dialog. The preview build test catches damaged script substitutions.
 
 ## What the checks cover
 
@@ -20,6 +26,13 @@ node --check Adventure-Time-Ooo-Crew.user.js
 npm ci
 npm test
 npm run test:render
+```
+
+For the optional browser checks, install Playwright and both browsers in your development environment. Set `CHROMIUM_PATH` if using a custom Chromium executable.
+
+```sh
+node tests/tutorial.cjs
+node tests/tutorial.cjs --firefox
 ```
 
 The test dependencies are used in development. The installed userscript bundles its JavaScript and artwork.

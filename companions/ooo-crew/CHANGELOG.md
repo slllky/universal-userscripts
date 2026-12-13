@@ -1,5 +1,12 @@
 # Changes
 
+## 1.3.0
+
+- Add a ten-step spotlight tutorial for the launcher and all four field guide chapters. It runs once, with replay available from the guide footer and the Tampermonkey menu.
+- Pause the crew during the walkthrough and restore the previous chapter, scroll position and focus on exit. Keep preferences, pause state and postcards intact.
+- Start a newly selected chapter at the top so its controls stay visible.
+- Fix the offline preview build so it preserves both selector helpers and includes the same walkthrough.
+
 ## 1.2.0
 
 - Invite the Earl of Lemongrab, inspect the snack with Banana Guard, and earn the Inspection day postcard.

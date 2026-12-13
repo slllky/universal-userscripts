@@ -21,13 +21,24 @@
     <div class="launcher-row"><button class="launcher" aria-label="Open Ooo Crew field guide" aria-expanded="false" aria-controls="ooo-book"><b>OOO</b><small>pocket<br>adventures</small></button><button class="pause-mini" aria-label="Pause companions" title="Pause companions">Ⅱ</button></div>
     <section class="book" id="ooo-book" role="dialog" aria-label="Ooo Crew field guide" hidden><header class="cover"><div class="seal" aria-hidden="true">Ooo</div><div><h1>Pocket adventures</h1><p>A field guide to good company</p></div><button class="close" aria-label="Close field guide">×</button></header>
     <nav class="tabs" role="tablist" aria-label="Field guide chapters">${[['crew','The crew'],['play','Adventures'],['style','Your world'],['journal','Postcards']].map(([id,label],i)=>`<button role="tab" id="tab-${id}" data-tab="${id}" aria-controls="page-${id}" aria-selected="${i===0}" tabindex="${i===0?0:-1}">${label}</button>`).join('')}</nav>
-    <div class="page" role="tabpanel" id="page-crew" aria-labelledby="tab-crew" tabindex="0"></div><footer class="footer"><span class="status">Packing tiny adventures…</span><button data-command="quiet">Hide crew</button></footer></section>
+    <div class="page" role="tabpanel" id="page-crew" aria-labelledby="tab-crew" tabindex="0"></div><footer class="footer"><span class="status">Packing tiny adventures…</span><button class="tutorial" type="button" aria-haspopup="dialog" hidden><span aria-hidden="true">?</span>Tutorial</button><button data-command="quiet">Hide crew</button></footer></section>
     <div class="toast" hidden></div><div class="tool-banner" hidden></div><div class="sr-only" role="status" aria-live="polite"></div>`;
   root.append(shell);
   const $=q=>root.querySelector(q), $$=q=>[...root.querySelectorAll(q)];
   const canvas=$('.stage'),ctx=canvas.getContext('2d'),book=$('.book'),page=$('.page'),launcher=$('.launcher'),hitLayer=$('.hit-layer'),banner=$('.tool-banner');
   const media=matchMedia('(prefers-reduced-motion: reduce)');world.systemReduced=media.matches;
   let assets,raf=0,last=0,lastPaint=0,tab='crew',playMode=false,tool=null,dragging=null,toastTimer=0,audioContext=null,tones=[],disposed=false,statusText='',assetFailure=false;
+  let touring=false;
+  const tutorial=mountOooTutorial({
+    root, book, page, launcher, preview:PREVIEW, read, write, selectTab,
+    canStart:()=>!!assets&&!disposed&&!dragging&&!document.hidden&&!document.fullscreenElement&&!document.querySelector('dialog[open]'),
+    onToggle(active){
+      touring=active;
+      last=0;
+      if(active)stopSound();
+      else schedule();
+    }
+  });
   const hitButtons=new Map();
   const escaped=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const siteHidden=()=>settings.hiddenSites.includes(location.hostname);
@@ -91,7 +102,8 @@
       page.innerHTML=`<div class="eyebrow">Chapter 04 / Little things worth keeping</div><h2>Postcards from this tab.</h2><p class="muted">${memories.length} of ${memoryKeys.length} moments collected. Finish scenes, feed a friend, or pick someone up to stamp your book.</p><div class="stamps">${memoryKeys.map((id,i)=>`<div class="stamp ${memories.includes(id)?'found':''}"><div><b aria-hidden="true">${memories.includes(id)?['✦','♫','!','⚗','♛','☼','↝','☾','♜','♡','↟'][i]:'?'}</b>${names[id]}<small>${memories.includes(id)?'A GOOD LITTLE MEMORY':'WAITING TO HAPPEN'}</small></div></div>`).join('')}</div><div class="hint">Collected moments stay with this userscript across websites. They never lock characters or features.</div>`;
     }
     if(tab==='style')updates.bind(page);
-    if(keepFocus)page.scrollTop=scroll;
+    tutorial?.refresh();
+    page.scrollTop=scroll;
     if(focused){const element=$$('[data-focus]').find(el=>el.dataset.focus===focused);element?.focus({preventScroll:true});}
   }
   function drawPortraits(){if(!assets)return;for(const el of $$('[data-portrait]')){const id=el.dataset.portrait;const art=id==='marceline'&&settings.marcelineArt==='archive'?'archive':id;const c=el.getContext('2d');c.clearRect(0,0,118,130);c.imageSmoothingEnabled=false;OooRender.sprite(c,assets.atlas,assets.frames,assets.frames.animations[art+'.idle'][0],59,124,1.35);}}
@@ -111,8 +123,8 @@
     if(event.type==='fed')saveMemory('snack');
     if(event.type==='drag')saveMemory('drag');
   }updateStatus();}
-  function tick(now){raf=0;if(disposed||suspended()||world.paused){last=0;paint();return;}if(!last)last=now;const dt=(now-last)/1000;last=now;world.step(dt);handleEvents();if(now-lastPaint>=(world.gentle?100:1000/30)){paint();lastPaint=now;}schedule();}
-  function schedule(){if(!raf&&assets&&!disposed&&!suspended()&&!world.paused)raf=requestAnimationFrame(tick);}
+  function tick(now){raf=0;if(touring)return;if(disposed||suspended()||world.paused){last=0;paint();return;}if(!last)last=now;const dt=(now-last)/1000;last=now;world.step(dt);handleEvents();if(now-lastPaint>=(world.gentle?100:1000/30)){paint();lastPaint=now;}schedule();}
+  function schedule(){if(!touring&&!raf&&assets&&!disposed&&!suspended()&&!world.paused)raf=requestAnimationFrame(tick);}
   function pause(){world.paused=!world.paused;last=0;sync();renderPage(true);paint();schedule();}
   function command(name){
     if(name==='quiet'){patch({enabled:!settings.enabled});return;}
@@ -143,24 +155,36 @@
   hitLayer.addEventListener('pointerup',e=>endDrag(e));hitLayer.addEventListener('pointercancel',e=>endDrag(e,true));hitLayer.addEventListener('lostpointercapture',e=>endDrag(e,true));
   canvas.addEventListener('pointerdown',event=>{if(!tool||event.button!==0)return;event.preventDefault();const chosen=tool;setTool(null);if(chosen==='snack')world.dropSnack(event.clientX);else world.call(event.clientX);handleEvents();paint();});
   const pointer=event=>{if(event.composedPath().includes(host)||world.gentle)return;world.pointer={x:event.clientX,y:event.clientY,at:world.time};};
-  const keys=event=>{if(event.altKey&&event.shiftKey&&event.code==='KeyO'&&!event.repeat){event.preventDefault();openBook(book.hidden);}else if(event.key==='Escape'&&(tool||playMode||!book.hidden)){if(dragging){world.endDrag(dragging.id);dragging=null;}setTool(null);playMode=false;if(!book.hidden)openBook(false);paint();updateStatus();}};
-  const visibility=()=>{if(!document.hidden)updates.auto();last=0;if(suspended()){if(dragging){world.endDrag(dragging.id);dragging=null;}stopSound();}sync();paint();schedule();};
+  const keys=event=>{if(touring)return;if(event.altKey&&event.shiftKey&&event.code==='KeyO'&&!event.repeat){event.preventDefault();openBook(book.hidden);}else if(event.key==='Escape'&&(tool||playMode||!book.hidden)){if(dragging){world.endDrag(dragging.id);dragging=null;}setTool(null);playMode=false;if(!book.hidden)openBook(false);paint();updateStatus();}};
+  // Leave focused forms, site dialogs and quiet sites alone. A background
+  // installation can still offer its first tour when the user visits the tab.
+  let welcomePending=true;
+  function welcome(){
+    if(!welcomePending||!assets||disposed||touring||suspended()||!book.hidden||tool||playMode||
+       document.querySelector('dialog[open]')||document.activeElement?.matches?.('input,textarea,select,[contenteditable]'))return;
+    welcomePending=false;
+    const first=!read('ooo-crew.welcomed.v1',false);
+    if(PREVIEW||first){openBook();write('ooo-crew.welcomed.v1',true);}
+    tutorial?.auto();
+  }
+  const visibility=()=>{if(!document.hidden){updates.auto();welcome();}last=0;if(suspended()){if(dragging){world.endDrag(dragging.id);dragging=null;}stopSound();}sync();paint();schedule();};
   const reduced=()=>{world.systemReduced=media.matches;if(world.gentle)world.cancelScene();sync();paint();schedule();};
   window.addEventListener('pointermove',pointer,{passive:true});window.addEventListener('keydown',keys);window.addEventListener('resize',resize,{passive:true});document.addEventListener('visibilitychange',visibility);document.addEventListener('fullscreenchange',visibility);media.addEventListener?.('change',reduced);
   if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,value,remote)=>{if(!remote)return;settings=OooCore.sanitize(value);world.apply(settings);sync();if(!book.hidden)renderPage(true);paint();schedule();});
   if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(MEMORY,(_k,_old,value,remote)=>{if(remote){memories=validMemories(value);if(!book.hidden&&tab==='journal')renderPage(true);}});
   if(typeof GM_registerMenuCommand==='function'){
-    GM_registerMenuCommand('Ooo Crew — open field guide',()=>openBook());
-    GM_registerMenuCommand('Ooo Crew — show / hide',()=>command('quiet'));
-    GM_registerMenuCommand('Ooo Crew — pause / resume',pause);
-    GM_registerMenuCommand('Ooo Crew — snooze / wake this site',()=>command('snooze'));
+    GM_registerMenuCommand('Ooo Crew — open field guide',()=>{if(!touring)openBook();});
+    if(tutorial)GM_registerMenuCommand('Ooo Crew — guided tutorial',tutorial.start);
+    GM_registerMenuCommand('Ooo Crew — show / hide',()=>{if(!touring)command('quiet');});
+    GM_registerMenuCommand('Ooo Crew — pause / resume',()=>{if(!touring)pause();});
+    GM_registerMenuCommand('Ooo Crew — snooze / wake this site',()=>{if(!touring)command('snooze');});
   }
-  window.addEventListener('pagehide',event=>{stopSound();last=0;if(raf)cancelAnimationFrame(raf);raf=0;if(!event.persisted)disposed=true;});
+  window.addEventListener('pagehide',event=>{tutorial?.finish();stopSound();last=0;if(raf)cancelAnimationFrame(raf);raf=0;if(!event.persisted)disposed=true;});
   window.addEventListener('pageshow',()=>{if(!disposed){last=0;sync();schedule();}});
   async function decode(base64){const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));const blob=new Blob([bytes],{type:'image/png'});if(typeof createImageBitmap==='function')return createImageBitmap(blob);return new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(blob);image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Sprite decode failed'));};image.src=url;});}
   try{
     const [atlas,jake]=await Promise.all([decode(__ATLAS__),decode(__JAKE__)]);assets={atlas,jake,frames:__FRAMES__};resize();sync();renderPage();schedule();
-    if(PREVIEW||!read('ooo-crew.welcomed.v1',false)){openBook();write('ooo-crew.welcomed.v1',true);}
+    welcome();
     if(!document.hidden)updates.auto();
   }catch(error){assetFailure=true;sync();toast('Ooo Crew could not decode its bundled sprites. Reinstall the complete userscript and reload.');console.error('[Ooo Crew] Sprite loading failed',error);}
 })();

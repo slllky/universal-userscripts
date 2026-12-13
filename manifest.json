@@ -1,10 +1,10 @@
 [
   {
     "name": "Adventure Time — Ooo Crew",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "category": "companions",
     "path": "companions/ooo-crew/Adventure-Time-Ooo-Crew.user.js",
-    "sha256": "ea76c84e3154d7cf9cae6e3eb0e512ce47d6705ec50375dbec2ab2e27d94b39f"
+    "sha256": "5371010191c7b773889427fc486a0ccb9604d70cf0815ea4cd4b6af70ca90f34"
   },
   {
     "name": "Beat — Browser Skater",

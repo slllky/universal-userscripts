@@ -42,12 +42,12 @@ function build(preview){
   for(const[token,value]of Object.entries({...substitutions,__PREVIEW__:String(preview)}))app=app.replaceAll(token,()=>value);
   if(/__[A-Z]+__/.test(app))throw new Error('Unresolved build token');
   // Keep module names isolated from both the page and other userscripts.
-  return metadata+'\n(() => {\n'+read('src/core.js')+'\n'+read('src/updates.js')+'\n'+read('src/render.js')+'\n'+app+'\n})();\n';
+  return metadata+'\n(() => {\n'+read('src/core.js')+'\n'+read('src/updates.js')+'\n'+read('src/render.js')+'\n'+read('src/tutorial.js')+'\n'+app+'\n})();\n';
 }
 const header=metadata.slice(0,metadata.indexOf('// ==/UserScript==')+'// ==/UserScript=='.length)+'\n';
 fs.writeFileSync(path.join(root,'Adventure-Time-Ooo-Crew.meta.js'),header);
 const script=build(false);
 fs.writeFileSync(path.join(root,'Adventure-Time-Ooo-Crew.user.js'),script);
-const preview=read('src/preview.html').replace('<!-- CREW_SCRIPT -->','<script>\n'+build(true).replaceAll('</script','<\\/script')+'\n</script>');
+const preview=read('src/preview.html').replace('<!-- CREW_SCRIPT -->',()=>'<script>\n'+build(true).replaceAll('</script','<\\/script')+'\n</script>');
 fs.writeFileSync(path.join(root,'Ooo-Crew-Preview.html'),preview);
 console.log(`Built userscript (${Buffer.byteLength(script).toLocaleString()} bytes) and self-contained preview.`);

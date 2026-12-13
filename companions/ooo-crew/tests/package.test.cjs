@@ -19,3 +19,10 @@ test('updater checks the metadata file on one declared host and offers the match
 });
 test('offline preview contains the same simulation, renderer, and embedded art',()=>{const html=read('Ooo-Crew-Preview.html');assert.ok(html.includes(read('src/core.js')));assert.ok(html.includes(read('src/render.js')));assert.ok(html.includes('const PREVIEW=true;'));assert.ok(!html.includes('<!-- CREW_SCRIPT -->'));assert.ok(!/script src=|https?:.*\.woff/.test(html));});
 test('normal browsing defaults to a pointer-transparent stage; play tools are explicit',()=>{const css=read('src/styles.css'),app=read('src/app.js');assert.match(css,/\.stage\{[^}]*pointer-events:none/);assert.match(app,/playMode=false/);assert.match(app,/canvas.style.pointerEvents=tool\?'auto':'none'/);assert.match(css,/@media print/);});
+
+test('the offline preview runs the same tutorial and preserves literal dollar signs',()=>{
+  const preview=read('Ooo-Crew-Preview.html').split('<script>')[1].split('</script>')[0].trim();
+  assert.doesNotThrow(()=>new vm.Script(preview));
+  assert.ok(preview.includes(read('src/tutorial.js')));
+  assert.ok(preview===script.replace('const PREVIEW=false;', 'const PREVIEW=true;').trim());
+});
