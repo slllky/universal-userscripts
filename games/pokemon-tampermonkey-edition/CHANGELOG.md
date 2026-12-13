@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.1.3 — Offline Allova Dex and multiplayer connection
+
+- Open the Dex directly from the bundled catalog. Include front artwork for every species and Unbound form. Search locally by number, name, type, ability or move.
+- Connect multiplayer to the published service and use its matching room ruleset. Require one opt-in for the new address and keep existing saves and recovery keys.
+- Report HTTP status codes when the multiplayer service returns an error without a JSON message.
+
 ## 8.1.2 — Sprite recovery
 
 - Prefer animated PokéAPI images, with Pokémon Database and Showdown fallbacks for mainline species. Retain Allova art and recover trainer portraits.
