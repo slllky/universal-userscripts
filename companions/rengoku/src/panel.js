@@ -20,7 +20,7 @@ const PatrolPanel = (() => {
     ['motion','Motion',{system:'Follow device',gentle:'Gentle',full:'Full'}]
   ];
 
-  function mount(root, { settings, demonNames, moves, onChange, onSummon, onMove }) {
+  function mount(root, { settings, demonNames, moves, flames, tutorialOptions, onChange, onSummon, onMove }) {
     const doc = root.ownerDocument;
     const ui = doc.createElement('div');
     ui.className = 'rp-ui';
@@ -30,6 +30,7 @@ const PatrolPanel = (() => {
       <section id="rp-manual" class="rp-book" role="dialog" aria-labelledby="rp-title" hidden>
         <header class="rp-cover">
           <div class="rp-cover-text"><p>Kyojuro Rengoku</p><h2 id="rp-title">Patrol manual</h2></div>
+          <button type="button" class="rp-tutorial" aria-haspopup="dialog" hidden>Tutorial</button>
           <button type="button" class="rp-close" aria-label="Close patrol manual" title="Close">×</button>
         </header>
         <div class="rp-tabs" role="tablist" aria-label="Manual chapters">
@@ -38,15 +39,24 @@ const PatrolPanel = (() => {
         </div>
         <div class="rp-sheet">
           <section id="rp-page-patrol" role="tabpanel" aria-labelledby="rp-tab-patrol">
-            <label class="rp-toggle"><span>Show patrol</span><input type="checkbox" data-setting="enabled"><i aria-hidden="true"></i></label>
+            <div class="rp-toggles"><label class="rp-toggle"><span>Show patrol</span><input type="checkbox" data-setting="enabled"><i aria-hidden="true"></i></label>
             <label class="rp-toggle"><span>Cursor &amp; click interactions</span><input type="checkbox" data-setting="interact"><i aria-hidden="true"></i></label>
-            <div class="rp-ranges"></div>
+            </div><div class="rp-ranges"></div>
             <div class="rp-choices"></div>
           </section>
           <section id="rp-page-dojo" role="tabpanel" aria-labelledby="rp-tab-dojo" hidden>
-            <div class="rp-dojo-row"><h3>Encounter</h3><label for="rp-demon">Demon</label><select id="rp-demon"></select>
+            <div class="rp-dojo-row rp-fire">
+              <h3>Flame attacks</h3>
+              <div class="rp-fire-pick">
+                <select id="rp-flame" aria-label="Flame attack"></select>
+                <button type="button" class="rp-action rp-ignite">Perform</button>
+              </div>
+              <button type="button" class="rp-all">Watch all five</button>
+              <span class="rp-fire-hint" hidden></span>
+            </div>
+            <div class="rp-dojo-row rp-encounter"><h3>Encounter</h3><label for="rp-demon">Demon</label><select id="rp-demon"></select>
               <button type="button" class="rp-action rp-summon">Summon demon</button></div>
-            <div class="rp-dojo-row"><h3>Practice</h3><label for="rp-move">Rengoku’s move</label><select id="rp-move"></select>
+            <div class="rp-dojo-row rp-practice"><h3>Practice</h3><label for="rp-move">Rengoku’s move</label><select id="rp-move"></select>
               <button type="button" class="rp-action rp-perform">Perform move</button></div>
           </section>
         </div>
@@ -82,6 +92,7 @@ const PatrolPanel = (() => {
 
     for (const [key,title,min,max,step] of ranges) {
       const row = field('div','rp-range',get('.rp-ranges'));
+      row.dataset.row=key;
       const label = field('label','',row);
       label.textContent = title;
       label.htmlFor = 'rp-' + key;
@@ -98,6 +109,7 @@ const PatrolPanel = (() => {
     }
     for (const [key,title,options] of choices) {
       const row = field('div','rp-pick',get('.rp-choices'));
+      row.dataset.row=key;
       const label = field('label','',row);
       label.textContent = title;
       label.htmlFor = 'rp-' + key;
@@ -113,10 +125,25 @@ const PatrolPanel = (() => {
       if (id !== 'random') fillOptions(demonSelect,{[id]:definition});
     }
     fillOptions(moveSelect,moves);
+    const flameSelect=get('#rp-flame');
+    fillOptions(flameSelect,flames);
+    const reduced=doc.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
+    function syncFlames(){
+      const hint=get('.rp-fire-hint');
+      const gentle=state.motion==='gentle'||(state.motion==='system'&&reduced.matches);
+      const disabled=!state.enabled||busy||gentle||state.fx==='off';
+      get('.rp-ignite').disabled=get('.rp-all').disabled=disabled;
+      hint.hidden=!disabled;
+      hint.textContent=!state.enabled?'Turn on Show patrol in Patrol.':busy?'Wait for this encounter to finish.':
+        gentle?'Flames pause in Gentle motion. You can change Motion under Patrol.':
+        state.fx==='off'?'Choose Subtle or Full under Patrol → Flame effects.':'';
+    }
+    reduced.addEventListener('change',syncFlames);
     let busy = false;
     let state = {...settings};
     const showStatus = text => { statusText.textContent = text; };
     function refreshActions() {
+      syncFlames();
       const blocked = busy || !state.enabled;
       get('.rp-summon').disabled = blocked;
       get('.rp-perform').disabled = blocked;
@@ -145,6 +172,7 @@ const PatrolPanel = (() => {
       if (state.motion === 'gentle') ui.dataset.gentle = 'true';
       else delete ui.dataset.gentle;
       if (previouslyEnabled !== state.enabled) refreshActions();
+      else syncFlames();
     }
     function setEncounter(inEncounter) {
       if (busy === Boolean(inEncounter)) return;
@@ -161,17 +189,18 @@ const PatrolPanel = (() => {
       scroll.scrollTop = 0;
       if (focus) active.focus();
     }
-    function open() {
+    const activeTab=()=>tabs.find(tab=>tab.getAttribute('aria-selected')==='true');
+    function open(focus=true) {
       if (!book.hidden) return;
       book.hidden = false;
       launcher.setAttribute('aria-expanded','true');
-      tabs.find(tab=>tab.getAttribute('aria-selected')==='true').focus();
+      if(focus)activeTab().focus({preventScroll:true});
     }
-    function close() {
+    function close(focus=true) {
       if (book.hidden) return;
       book.hidden = true;
       launcher.setAttribute('aria-expanded','false');
-      launcher.focus();
+      if(focus)launcher.focus({preventScroll:true});
     }
     const toggle = () => book.hidden ? open() : close();
     launcher.addEventListener('click',toggle);
@@ -214,9 +243,22 @@ const PatrolPanel = (() => {
       const chosen = moveSelect.options[moveSelect.selectedIndex];
       showStatus(ok === false ? 'Let the current action finish first.' : chosen?.textContent || 'Practicing');
     });
+    function performFlame(id){
+      if(get('.rp-ignite').disabled)return;
+      if(!onMove(id))return;
+      showStatus(id==='showcase'?'Flame showcase':flames[id]);
+      close();
+    }
+    get('.rp-ignite').addEventListener('click',()=>performFlame(flameSelect.value));
+    get('.rp-all').addEventListener('click',()=>performFlame('showcase'));
+    const tutorial=tutorialOptions?mountPatrolTutorial({
+      root,ui,book,scroll,open,close,activeTab,selectTab,tsuba,...tutorialOptions
+    }):null;
     sync(settings);
     refreshActions();
-    return {open,close,toggle,sync,setEncounter,status:showStatus,destroy:()=>ui.remove()};
+    return {tutorial,open,close,toggle,isOpen:()=>!book.hidden,sync,setEncounter,status:showStatus,destroy(){
+      tutorial?.finish();reduced.removeEventListener?.('change',syncFlames);ui.remove();
+    }};
   }
   return {mount};
 })();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Rengoku — Bottom Patrol
 // @namespace    aseerr-rengoku-patrol
-// @version      2.0.0
+// @version      2.1.0
 // @description  A miniature Flame Hashira patrol with eight demon encounters and an illustrated field manual.
 // @author       Aseerr / slllky; artwork credits in companions/rengoku/assets/README.md
 // @match        http://*/*

@@ -22,10 +22,10 @@
   },
   {
     "name": "Rengoku — Bottom Patrol",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "category": "companions",
     "path": "companions/rengoku/Rengoku-Bottom-Patrol.user.js",
-    "sha256": "98358fa67706c470be7c058ebc699f94593cdefca43c1bda8f0e75c17b271c43"
+    "sha256": "b8d4d61986bf967f384bb68fdad27765d734e631296bfbb9e215ce4d0bcb6389"
   },
   {
     "name": "RIFT — Cozy Companion",

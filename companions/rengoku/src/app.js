@@ -3,6 +3,7 @@
   if (window.top !== window.self || document.getElementById('rengoku-patrol')) return;
   const bundles = /*PATROL_ART*/null;
   const sheetCSS = /*PATROL_CSS*/"";
+  const guideKey = 'rengoku:tutorial:v1';
   const prefsKey = 'rengoku:field-manual:v2';
   const ownerKey = 'rengoku:patrol-owner:v2';
   const tabId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
@@ -10,7 +11,7 @@
   function read(key, fallback) {
     try {
       if (!PATROL_PREVIEW && typeof GM_getValue === 'function') return GM_getValue(key, fallback);
-      if (PATROL_PREVIEW && key === prefsKey) {
+      if (PATROL_PREVIEW && (key === prefsKey || key === guideKey)) {
         const stored = localStorage.getItem('preview/' + key);
         if (stored) return JSON.parse(stored);
       }
@@ -21,7 +22,7 @@
     local.set(key, value);
     try {
       if (!PATROL_PREVIEW && typeof GM_setValue === 'function') GM_setValue(key, value);
-      else if (PATROL_PREVIEW && key === prefsKey) localStorage.setItem('preview/' + key, JSON.stringify(value));
+      else if (PATROL_PREVIEW && (key === prefsKey || key === guideKey)) localStorage.setItem('preview/' + key, JSON.stringify(value));
     } catch { /* This tab can continue without persistence. */ }
   }
   const getSettings = () => PatrolEngine.normalize(read(prefsKey, {enabled:!read('rengoku:hidden:v1', false)}));
@@ -49,13 +50,28 @@
   world.setReduced(media.matches);
   const actors = Object.create(null);
   let width = 0, height = 0, stripHeight = 0, ratio = 1, ready = false, away = false;
-  let owned = false, raf = 0, lastFrame = null, checkpointTime = 0;
+  let guiding = false, owned = false, raf = 0, lastFrame = null, checkpointTime = 0;
   const foreground = () => !away && !document.hidden && !document.fullscreenElement && document.hasFocus();
-  const running = () => ready && foreground() && owned && world.settings.enabled;
+  const visible = () => ready && foreground() && owned && world.settings.enabled;
+  const running = () => !guiding && visible();
+  function startTutorial(){
+    if(guiding||away||document.hidden||document.fullscreenElement||document.querySelector('dialog[open]'))return;
+    if(panel.tutorial?.begin())write(guideKey,true);
+  }
+  function offerTutorial(){
+    if(!panel.tutorial||!visible()||guiding||panel.isOpen()||read(guideKey,false))return;
+    const active=document.activeElement;
+    if(active&&active!==document.body&&active!==document.documentElement)return;
+    startTutorial();
+  }
   const panel = PatrolPanel.mount(root, {
     settings:world.settings,
     demonNames:Object.fromEntries(Object.entries(PatrolEngine.species).map(([id,value])=>[id,value.name])),
-    moves:PatrolEngine.moves,
+    moves:PatrolEngine.moves, flames:PatrolEngine.flames,
+    tutorialOptions:{preview:PATROL_PREVIEW,start:startTutorial,activity(active){
+      guiding=active;
+      if(active)stop();else start();
+    }},
     onChange(patch) { apply({...getSettings(), ...patch}, true); },
     onSummon:summon, onMove:perform
   });
@@ -100,9 +116,9 @@
     paint();
   }
   function paint() {
-    const show = running();
+    const show = visible();
     canvas.hidden = !show;
-    hit.hidden = !show || !world.settings.interact;
+    hit.hidden = guiding || !show || !world.settings.interact;
     if (!ctx || !show) return;
     ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.setTransform(ratio,0,0,ratio,0,-(height-stripHeight)*ratio);
@@ -127,7 +143,8 @@
   function tick(now) {
     raf=0;
     if (!running()) { stop(); return; }
-    if (lastFrame===null || now-lastFrame>=1000/40-1) {
+    const interval=world.flame?1000/60:1000/40;
+    if (lastFrame===null || now-lastFrame>=interval-1) {
       const dt=lastFrame===null?0:Math.min(.08,(now-lastFrame)/1000);
       lastFrame=now; world.step(dt); processEvents(); paint();
       if(now-checkpointTime>5000) { checkpoint(); checkpointTime=now; }
@@ -152,13 +169,15 @@
     if(running() && world.settings.interact && e.pointerType!=='touch' && !e.composedPath().includes(host))world.swipe(e.clientX,e.clientY);
   },{passive:true});
   window.addEventListener('focus',claim);
+  window.addEventListener('focus',offerTutorial);
   window.addEventListener('blur',leave);
   window.addEventListener('resize',resize);
   window.visualViewport?.addEventListener('resize',resize);
   function visibility() { if(foreground())claim();else leave(); }
   document.addEventListener('visibilitychange',visibility);
+  document.addEventListener('visibilitychange',offerTutorial);
   document.addEventListener('fullscreenchange',visibility);
-  window.addEventListener('pagehide',()=>{away=true;leave();});
+  window.addEventListener('pagehide',()=>{away=true;panel.tutorial?.finish();leave();});
   window.addEventListener('pageshow',()=>{away=false;claim();});
   media.addEventListener('change',e=>{world.setReduced(e.matches);paint();});
   if (!PATROL_PREVIEW && typeof GM_addValueChangeListener==='function') {
@@ -168,10 +187,11 @@
     });
   }
   if (!PATROL_PREVIEW && typeof GM_registerMenuCommand==='function') {
-    GM_registerMenuCommand('Rengoku: field manual',()=>panel.open());
-    GM_registerMenuCommand('Rengoku: show / hide',()=>apply({...getSettings(),enabled:!world.settings.enabled}, true));
-    GM_registerMenuCommand('Rengoku: summon demon',()=>summon());
-    GM_registerMenuCommand('Rengoku: extra action',()=>perform());
+    GM_registerMenuCommand('Rengoku: field manual',()=>{if(!guiding)panel.open();});
+    if(panel.tutorial)GM_registerMenuCommand('Rengoku: guided tutorial',startTutorial);
+    GM_registerMenuCommand('Rengoku: show / hide',()=>!guiding&&apply({...getSettings(),enabled:!world.settings.enabled}, true));
+    GM_registerMenuCommand('Rengoku: summon demon',()=>!guiding&&summon());
+    GM_registerMenuCommand('Rengoku: extra action',()=>!guiding&&perform());
   }
   async function decode(data) {
     const bytes=Uint8Array.from(atob(data), c=>c.charCodeAt(0));
@@ -190,5 +210,6 @@
     ready=Boolean(ctx);
     if(!ready){panel.status('This browser could not start the patrol canvas.');return;}
     claim();
-  }).catch(()=>panel.status('The patrol sprites could not load. Reload this page to try again.'));
+  }).catch(()=>panel.status('The patrol sprites could not load. Reload this page to try again.'))
+    .then(offerTutorial);
 })();

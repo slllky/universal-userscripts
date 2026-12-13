@@ -1,6 +1,7 @@
 // Draw in CSS-pixel world coordinates. The host owns the canvas clear, DPR and strip origin.
 const PatrolDraw = (() => {
   'use strict';
+  const fireTracks = typeof PatrolFlames!=='undefined' ? PatrolFlames : require('./flames');
   const clamp01 = number => Math.max(0, Math.min(1, number));
   const turn = Math.PI * 2;
   const fire = { scarlet: '#d74232', orange: '#fb8731', gold: '#ffcb54', core: '#fff3bd' };
@@ -160,11 +161,19 @@ const PatrolDraw = (() => {
     if(effects && enemy && battle?.phase==='tell') {
       inSpace(ctx,enemy,scale,()=>tell(ctx,enemy.id,clamp01(battle.time/Math.max(.01,battle.duration)),fx,demonColor));
     }
-    if(effects && moveShape[hero.action]){
+    const flame=effects && world.flame;
+    // Fit the forward plume at the edge of a small window without shrinking the sprite.
+    const reach=flame && (hero.direction===1?world.width-hero.x:hero.x)/scale;
+    const ceiling=flame?.id==='phoenix'?130:106;
+    const fit=flame && Math.min(1,Math.max(.54,reach/152),Math.max(.54,(hero.y/scale-35)/ceiling));
+    const contact=flame && enemy?{x:(enemy.x-hero.x)*hero.direction/scale-6,y:(enemy.y-hero.y)/scale-28}:null;
+    if(flame)inSpace(ctx,hero,scale,()=>fireTracks.draw(ctx,flame,fx,false,fit));
+    else if(effects && moveShape[hero.action]){
       inSpace(ctx,hero,scale,()=>bladeTrail(ctx,hero.action,hero.progress,fx));
     }
     if(enemy && assets[enemy.id]) sprite(ctx,enemy,assets[enemy.id],scale,world.gentle);
     if(assets[hero.id])sprite(ctx,hero,assets[hero.id],scale,world.gentle);
+    if(flame)inSpace(ctx,hero,scale,()=>fireTracks.draw(ctx,flame,fx,true,fit,contact));
     if(effects && enemy?.action==='hurt' && enemy.elapsed<.24){
       inSpace(ctx,enemy,scale,()=>{
         const p=clamp01(enemy.elapsed/.24);ctx.globalAlpha*=(1-p)*.9;

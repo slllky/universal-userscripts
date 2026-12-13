@@ -12,6 +12,22 @@ const PatrolEngine = (() => {
     dash: 'Flame streak', victory: 'Victory salute',
     crescent: 'Crescent vault', reversal: 'Cinder reversal', relay: 'Blazing relay'
   });
+  // Visual tracks follow the existing atlas poses. Their clocks are derived
+  // from the rehearsal or encounter so a tab handoff needs no particle state.
+  const flames = Object.freeze({
+    sunwheel: 'Sunwheel', comet: 'Blazing Comet', phoenix: 'Phoenix Rise',
+    pyre: 'Wildfire Cascade', wolf: 'Ember Wolf'
+  });
+  const effectsByOpponent = {
+    pink:    ['sunwheel','phoenix','comet','wolf'],
+    pack2:   ['sunwheel','pyre','wolf','phoenix'],
+    pack3:   ['pyre','phoenix','comet','sunwheel'],
+    pack4:   ['sunwheel','pyre','comet','wolf'],
+    moth:    ['pyre','sunwheel','wolf','phoenix'],
+    bell:    ['sunwheel','phoenix','wolf','pyre'],
+    foxfire: ['pyre','phoenix','sunwheel','wolf'],
+    oni:     ['sunwheel','pyre','comet','phoenix']
+  };
   // Each opponent gets a different interval to read its tell, reach, and counter motion.
   const species = Object.freeze({
     pink: {name:'Pink Demon', color:'#f28c99', summary:'A short fuse and a headlong rush.', pattern:'charge', speed:95, tell:.48, attack:.62, reach:29, hover:0},
@@ -25,7 +41,8 @@ const PatrolEngine = (() => {
   });
   const ids = Object.keys(species);
   const moveset = ['slash','rising','dash','rising'];
-  const demonstrations = ['jump','slash','reversal','run','crescent','dash','guard','relay','victory','walk','rising'];
+  const demonstrations = ['sunwheel','jump','comet','slash','phoenix','reversal','run','pyre','crescent','dash','wolf','guard','relay','victory','walk','rising'];
+  const classicDemonstrations=demonstrations.filter(id=>!Object.hasOwn(flames,id));
   const cadence = {off:Infinity,rare:150,normal:60,frequent:24};
   const cycle = {idle:1.4,walk:.72,run:.49};
   const moveTime = {idle:1.25, walk:1.85, run:1.45, jump:.85, guard:1.15, slash:.78, rising:1.02, dash:.8, victory:1.37};
@@ -52,6 +69,19 @@ const PatrolEngine = (() => {
       {pose:'victory', seconds:.72}
     ]
   };
+  const programs = {
+    sunwheel: {pose:'slash', speed:24, arc:7},
+    comet: {pose:'dash', speed:82, arc:4},
+    phoenix: {pose:'rising', speed:15, arc:39},
+    pyre: {pose:'slash', speed:12, arc:0},
+    wolf: {pose:'dash', speed:48, arc:12}
+  };
+  const leadIn=.27, burn=1.22, settle=.31, span=leadIn+burn+settle;
+  const reel=Object.keys(flames);
+  for(const name of reel) {
+    drills[name]=[{pose:'guard',seconds:leadIn},{...programs[name],seconds:burn},{pose:'guard',seconds:settle}];
+  }
+  drills.showcase=reel.flatMap(name=>drills[name]);
   for(const [name,beats] of Object.entries(drills)){
     moveTime[name]=beats.reduce((sum,beat)=>sum+beat.seconds,0);
   }
@@ -110,6 +140,20 @@ const PatrolEngine = (() => {
       this.hero.x=this.bound(Math.min(this.width*.3,140*this.scale));
     }
     get gentle(){return this.settings.motion==='gentle'||(this.settings.motion==='system'&&this.systemReduced);}
+    get flame(){
+      if(this.gentle || this.settings.fx==='off')return null;
+      const b=this.battle,d=this.demo;
+      if(b?.phase==='strike'){
+        const index=clamp(b.hits-(b.triggered?1:0),0,3);
+        return {id:effectsByOpponent[b.kind][index],progress:b.time/b.duration};
+      }
+      if(!d)return null;
+      const all=d.move==='showcase';
+      const id=all?reel[Math.floor(d.time/span)]:d.move;
+      if(!has(flames,id))return null;
+      const progress=((all?d.time%span:d.time)-leadIn)/burn;
+      return progress>0 && progress<1 ? {id,progress} : null;
+    }
     get scale(){return Math.min(this.settings.scale,this.width/128,this.height/145);}
     get ground(){return clamp(this.height-this.settings.offset-12*this.scale,116*this.scale,this.height-12*this.scale);}
     setReduced(value){this.systemReduced=!!value; this.positionY(this.hero,0);}
@@ -153,9 +197,14 @@ const PatrolEngine = (() => {
     }
     perform(move){
       if(!this.settings.enabled||this.battle)return false;
-      if(move===undefined)move=demonstrations[this.nextMove++%demonstrations.length];
+      if(move===undefined){
+        const list=this.gentle||this.settings.fx==='off'?classicDemonstrations:demonstrations;
+        move=list[this.nextMove++%list.length];
+      }
       if(!has(moveTime,move))return false;
+      if((has(flames,move)||move==='showcase')&&(this.gentle||this.settings.fx==='off'))return false;
       this.demo={move,time:0,duration:moveTime[move]};this.cooldown=1.4;this.hero.elapsed=0;
+      if((has(flames,move)||move==='showcase')&&!this.gentle)this.hero.direction=this.hero.x<this.width/2?1:-1;
       if(has(drills,move)&&this.bound(this.hero.x+this.hero.direction*60*this.scale)===this.hero.x)this.hero.direction*=-1;
       pose(this.hero,drills[move]?.[0].pose || move,0,0);this.signal('action');return true;
     }
@@ -171,6 +220,12 @@ const PatrolEngine = (() => {
     }
     rehearseDrill(d,dt){
       const beats=drills[d.move];
+      // Turn between attacks, while the fire has cleared, if the next plume
+      // would otherwise point out of the viewport.
+      if(d.move==='showcase'&&!this.gentle&&d.time%span<dt+1e-7){
+        const room=this.hero.direction===1?this.width-this.hero.x:this.hero.x;
+        if(room<215*this.scale)this.hero.direction=this.hero.x<this.width/2?1:-1;
+      }
       let elapsed=d.time, beat=beats[beats.length-1];
       for(const candidate of beats){
         beat=candidate;
@@ -181,7 +236,11 @@ const PatrolEngine = (() => {
       const lift=(beat.from||0)*(1-t)+(beat.to||0)*t+arc(t)*(beat.arc||0);
       pose(this.hero,beat.pose,dt,has(cycle,beat.pose)?undefined:t);
       this.positionY(this.hero,this.gentle?0:lift);
-      if(!this.gentle)this.hero.x=this.bound(this.hero.x+this.hero.direction*(beat.speed||0)*dt*this.scale);
+      if(!this.gentle){
+        const room=this.hero.direction===1?this.width-this.hero.x:this.hero.x;
+        const stride=d.move==='showcase'||has(flames,d.move)?clamp((room/this.scale-128)/70,0,1):1;
+        this.hero.x=this.bound(this.hero.x+this.hero.direction*(beat.speed||0)*dt*this.scale*stride);
+      }
     }
     patrolStep(dt){
       const h=this.hero;
@@ -243,7 +302,10 @@ const PatrolEngine = (() => {
       switch(b.phase){
         case 'windup':
           heroForward=-5*pulse(t);pose(h,'guard',dt,t);pose(e,'idle',dt);
-          if(t===1)phase(b,'strike',b.move==='dash'?.49:.72);
+          if(t===1){
+            const classic=b.move==='dash'?.49:.72;
+            phase(b,'strike',this.gentle||this.settings.fx==='off'?classic:b.hits===3?1.18:.86);
+          }
           break;
         case 'strike': {
           const depth=Math.min(gap*.64,b.move==='dash'?38:22);
@@ -356,6 +418,6 @@ const PatrolEngine = (() => {
       this.demo=null;return true;
     }
   }
-  return {World,defaults,normalize,species,moves};
+  return {World,defaults,normalize,species,moves,flames};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=PatrolEngine;
