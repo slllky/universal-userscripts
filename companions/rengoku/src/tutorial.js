@@ -7,8 +7,8 @@ function mountPatrolTutorial({root,ui,book,scroll,open,close,activeTab,selectTab
   const steps = [
     [null,'.rp-launch','Field guide','Find the flame crest',
       'The crest opens your patrol manual. It stays in the lower left even when you hide the patrol. Press Continue to look around.'],
-    ['patrol','.rp-tabs','Field guide','Two chapters',
-      'Patrol holds your settings. Dojo is where you can try flame attacks, summon a demon or practice a move.'],
+    ['patrol','.rp-tabs','Field guide','Three chapters',
+      'Use Patrol for settings, Dojo for attacks and encounters, and Updates for new releases.'],
     ['patrol','.rp-toggles','Patrol','Choose how to interact',
       'Show patrol controls visibility. With interactions on, click for a move or right-click for an encounter. Turn them off to click through.'],
     ['patrol','.rp-ranges','Patrol','Make room on the page',
@@ -27,7 +27,10 @@ function mountPatrolTutorial({root,ui,book,scroll,open,close,activeTab,selectTab
       'Choose one of eight opponents or leave Surprise me selected. Summon demon starts the encounter and closes the manual.'],
     ['dojo','.rp-practice','Dojo','Practice a move',
       'Choose a movement or a longer drill and press Perform move. You can leave this chapter open to try another.'],
-    ['dojo','.rp-tutorial','Field guide','Return to the guide',preview
+    ['updates',preview?'.rp-offline':'[data-update-check]','Updates','Check for updates',preview
+      ? 'The installed patrol can check GitHub daily or on demand. This offline preview skips the request.'
+      : 'Check now or leave daily checks on. An arrow on the flame crest means you can review a new version here.'],
+    ['updates','.rp-tutorial','Field guide','Return to the guide',preview
       ? 'Use Tutorial at the top of the manual to replay these steps. Finish returns you to where you started.'
       : 'Replay from Tutorial at the top of the manual or choose “Rengoku: guided tutorial” in Tampermonkey.']
   ];

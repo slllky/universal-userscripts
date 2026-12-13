@@ -20,13 +20,13 @@ const PatrolPanel = (() => {
     ['motion','Motion',{system:'Follow device',gentle:'Gentle',full:'Full'}]
   ];
 
-  function mount(root, { settings, demonNames, moves, flames, tutorialOptions, onChange, onSummon, onMove }) {
+  function mount(root, { settings, demonNames, moves, flames, updates, tutorialOptions, onChange, onSummon, onMove }) {
     const doc = root.ownerDocument;
     const ui = doc.createElement('div');
     ui.className = 'rp-ui';
     ui.innerHTML = `
       <button class="rp-launch" type="button" aria-label="Rengoku patrol settings" title="Rengoku patrol settings"
-        aria-haspopup="dialog" aria-expanded="false" aria-controls="rp-manual">${tsuba}</button>
+        aria-haspopup="dialog" aria-expanded="false" aria-controls="rp-manual">${tsuba}<span class="rp-badge" aria-hidden="true" hidden>↑</span></button>
       <section id="rp-manual" class="rp-book" role="dialog" aria-labelledby="rp-title" hidden>
         <header class="rp-cover">
           <div class="rp-cover-text"><p>Kyojuro Rengoku</p><h2 id="rp-title">Patrol manual</h2></div>
@@ -36,6 +36,7 @@ const PatrolPanel = (() => {
         <div class="rp-tabs" role="tablist" aria-label="Manual chapters">
           <button type="button" id="rp-tab-patrol" role="tab" aria-selected="true" aria-controls="rp-page-patrol">Patrol</button>
           <button type="button" id="rp-tab-dojo" role="tab" aria-selected="false" aria-controls="rp-page-dojo" tabindex="-1">Dojo</button>
+          <button type="button" id="rp-tab-updates" role="tab" aria-selected="false" aria-controls="rp-page-updates" tabindex="-1">Updates</button>
         </div>
         <div class="rp-sheet">
           <section id="rp-page-patrol" role="tabpanel" aria-labelledby="rp-tab-patrol">
@@ -58,6 +59,20 @@ const PatrolPanel = (() => {
               <button type="button" class="rp-action rp-summon">Summon demon</button></div>
             <div class="rp-dojo-row rp-practice"><h3>Practice</h3><label for="rp-move">Rengoku’s move</label><select id="rp-move"></select>
               <button type="button" class="rp-action rp-perform">Perform move</button></div>
+          </section>
+          <section id="rp-page-updates" role="tabpanel" aria-labelledby="rp-tab-updates">
+            <h3>Patrol updates</h3>
+            ${updates.preview ? `<p class="rp-offline">Preview v${updates.current} · Update checks are available in the installed userscript. This preview stays offline.</p>` : `
+            <div class="rp-versions">
+              <div>Installed<strong>v${updates.current}</strong></div>
+              <div>On GitHub<strong data-update-latest></strong></div>
+            </div>
+            <p data-update-status role="status" aria-live="polite"></p>
+            <small data-update-time></small>
+            <label class="rp-toggle"><span>Daily update checks</span><input type="checkbox" data-update-auto><i aria-hidden="true"></i></label>
+            <p class="rp-update-note">Check GitHub once a day across tabs. Review new releases in Tampermonkey.</p>
+            <button type="button" class="rp-action" data-update-check>Check for updates</button>
+            <a data-update-link target="_blank" rel="noopener noreferrer"></a>`}
           </section>
         </div>
         <footer class="rp-footer"><span class="rp-seal" aria-hidden="true"></span><span class="rp-status" role="status" aria-live="polite">On patrol</span></footer>
@@ -119,7 +134,7 @@ const PatrolPanel = (() => {
       fillOptions(select,options);
       bindings.set(key,{input:select});
     }
-    for (const input of ui.querySelectorAll('input[type=checkbox]')) bindings.set(input.dataset.setting,{input});
+    for (const input of ui.querySelectorAll('input[type=checkbox][data-setting]')) bindings.set(input.dataset.setting,{input});
     option(demonSelect, 'random', 'Surprise me');
     for (const [id, definition] of Object.entries(demonNames)) {
       if (id !== 'random') fillOptions(demonSelect,{[id]:definition});
@@ -189,6 +204,10 @@ const PatrolPanel = (() => {
       scroll.scrollTop = 0;
       if (focus) active.focus();
     }
+    function openUpdates(){
+      open(false);
+      selectTab(get('#rp-tab-updates'),true);
+    }
     const activeTab=()=>tabs.find(tab=>tab.getAttribute('aria-selected')==='true');
     function open(focus=true) {
       if (!book.hidden) return;
@@ -215,9 +234,12 @@ const PatrolPanel = (() => {
       }
       if (!tabs.includes(event.target)) return;
       let target;
-      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') target = tabs[1-tabs.indexOf(event.target)];
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        const delta=event.key==='ArrowRight'?1:-1;
+        target=tabs[(tabs.indexOf(event.target)+delta+tabs.length)%tabs.length];
+      }
       else if (event.key === 'Home') target = tabs[0];
-      else if (event.key === 'End') target = tabs[1];
+      else if (event.key === 'End') target = tabs.at(-1);
       else return;
       event.preventDefault();
       event.stopPropagation();
@@ -251,13 +273,14 @@ const PatrolPanel = (() => {
     }
     get('.rp-ignite').addEventListener('click',()=>performFlame(flameSelect.value));
     get('.rp-all').addEventListener('click',()=>performFlame('showcase'));
+    updates.bind(ui);
     const tutorial=tutorialOptions?mountPatrolTutorial({
       root,ui,book,scroll,open,close,activeTab,selectTab,tsuba,...tutorialOptions
     }):null;
     sync(settings);
     refreshActions();
-    return {tutorial,open,close,toggle,isOpen:()=>!book.hidden,sync,setEncounter,status:showStatus,destroy(){
-      tutorial?.finish();reduced.removeEventListener?.('change',syncFlames);ui.remove();
+    return {tutorial,openUpdates,open,close,toggle,isOpen:()=>!book.hidden,sync,setEncounter,status:showStatus,destroy(){
+      updates.pause();tutorial?.finish();reduced.removeEventListener?.('change',syncFlames);ui.remove();
     }};
   }
   return {mount};

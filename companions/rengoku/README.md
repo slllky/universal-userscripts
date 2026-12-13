@@ -1,6 +1,6 @@
 # Rengoku — Bottom Patrol
 
-**Version 2.1.0** adds a 12-step spotlight tutorial and five original flame animations. Each of the eight opponents now has a different sequence of effects across its four hits.
+**Version 2.2.0** adds a built-in update checker to the patrol manual. The flame crest shows an arrow when a newer release is available.
 
 [Watch the nine-second flame showcase](docs/flame-showcase.mp4)
 
@@ -10,9 +10,18 @@
 
 Open the install link, choose **Update** if you have Bottom Patrol already, and reload a regular HTTP or HTTPS page. An existing hidden patrol stays hidden until you turn **Show patrol** back on. The flame crest remains available.
 
+## Updates
+
+Open the **flame crest → Updates** to compare your installed version with the one on GitHub. Select **Check for updates** to check immediately. Tampermonkey’s **Rengoku: check for updates** menu command opens the same chapter and starts a check.
+
+- **Daily update checks** are on by default. The focused tab checks once every 24 hours under normal use and shares its result with your other tabs. Turn the switch off to use manual checks only. Tampermonkey’s own update settings remain independent.
+- An arrow on the crest and a dot on **Updates** signal a newer version. Choose **Review and install** and confirm the update in Tampermonkey. Reload the page afterward.
+- The checker requests the small [version file](Rengoku-Bottom-Patrol.meta.js) from `raw.githubusercontent.com` using an anonymous request. This is why the script now requests `GM_xmlhttpRequest` and access to that host. It sends no page content or patrol settings and never runs code from the response.
+- If the request fails, the last known version stays visible. You can retry manually or open the published script. The offline preview skips update requests.
+
 ## Spotlight tutorial
 
-The guide opens once after installing or updating, on a focused page with the patrol enabled. It avoids open page dialogs, focused controls and fullscreen. Use **Continue** and **Back** or the right and left arrow keys. Choose **Skip tutorial** or press **Esc** to leave. Your patrol pauses in this tab while the guide is open. It restores the manual’s previous chapter and scroll position on exit.
+The 13-step guide opens once on a focused page with the patrol enabled. If you saw the guide in 2.1.0, replay it to see the new Updates step. It avoids open page dialogs, focused controls and fullscreen. Use **Continue** and **Back** or the right and left arrow keys. Choose **Skip tutorial** or press **Esc** to leave. Your patrol pauses in this tab while the guide is open. It restores the manual’s previous chapter and scroll position on exit.
 
 Replay from the flame crest → **Tutorial** or Tampermonkey’s **Rengoku: guided tutorial** command. The offline preview remembers first use separately.
 
@@ -47,7 +56,7 @@ The focused tab runs the patrol. It saves your settings across websites and pass
 
 From this folder, run `node build.cjs` to rebuild the userscript and offline preview from the bundled art and source. Run `npm ci` and `npm test` for the development checks. See [asset credits](assets/README.md).
 
-Version 2.1.0 passed syntax validation and 20 automated tests, including all eight encounters, flame rendering, motion preferences, legacy settings and tab handoffs. Playwright checks in Chromium and Firefox exercised the packaged script with simulated Tampermonkey commands and storage, and the standalone preview. They covered desktop and small screens, replay, focus, pause and resume, and both new Dojo buttons. A live Tampermonkey extension was not tested.
+Version 2.2.0 passed syntax validation and 26 automated tests covering the checker, all eight encounters, flame rendering, motion preferences, legacy settings and tab handoffs. Playwright checks in Chromium and Firefox exercised the packaged script with simulated Tampermonkey commands, storage and update responses, and the standalone preview. They covered the 13 tutorial steps, both Dojo buttons, a simulated new release, the badge and install link, daily opt-out, manual checks and recovery after an outage. A live Tampermonkey extension was not tested.
 
 With Playwright and its browsers available, run `node tests/tutorial.cjs` and `node tests/tutorial.cjs --firefox`. You can set `CHROMIUM_PATH` for a local Chromium installation.
 

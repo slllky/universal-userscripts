@@ -55,6 +55,8 @@ test('release uses the original script identity, same public update endpoint and
   const header=fs.readFileSync(path.join(dir,'Rengoku-Bottom-Patrol.meta.js'),'utf8');
   assert.ok(script.startsWith(header));assert.match(header,/@namespace\s+aseerr-rengoku-patrol/);
   assert.match(header,/@downloadURL\s+https:\/\/raw\.githubusercontent\.com\/slllky\/universal-userscripts\/main\/companions\/rengoku\/Rengoku-Bottom-Patrol.user.js/);
-  assert.doesNotMatch(header,/@(?:exclude|connect|resource|require)\b|GM_xmlhttpRequest/);
+  assert.doesNotMatch(header,/@(?:exclude|resource|require)\b/);
+  assert.deepEqual([...header.matchAll(/@connect\s+(\S+)/g)].map(m=>m[1]),['raw.githubusercontent.com']);
+  assert.match(header,/@grant\s+GM_xmlhttpRequest\b/);
   assert.match(header,/@match\s+https:\/\/\*\/\*/);assert.match(header,/@match\s+http:\/\/\*\/\*/);
 });

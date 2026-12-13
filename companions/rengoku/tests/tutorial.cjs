@@ -7,6 +7,9 @@ const path=require('node:path');
 const {chromium,firefox}=require('playwright');
 const read=name=>fs.readFileSync(path.resolve(__dirname,'..',name),'utf8');
 const script=read('Rengoku-Bottom-Patrol.user.js'),preview=read('Patrol-Preview.html');
+const header=read('Rengoku-Bottom-Patrol.meta.js');
+const {META,INSTALL}=require('../src/updates');
+const {version}=require('../package.json');
 const seen='rengoku:tutorial:v1',prefs='rengoku:field-manual:v2';
 const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,fx:'full',pace:1.1}};
 (async()=>{
@@ -48,6 +51,17 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
           if(mode==='stacked')document.body.appendChild(document.createElement('div')).id='beat-browser-skater';
           if(!mode)window.scrollTo(0,610);
         },mode);
+        if(mode==='updates')await p.evaluate(({header,meta})=>{
+          window.requests=[];
+          window.remote=header.replace(/(@version\s+)\S+/,(_,field)=>field+'9.0.0');
+          window.watchers={};
+          window.GM_addValueChangeListener=(key,fn)=>{watchers[key]=fn;};
+          window.GM_xmlhttpRequest=options=>{
+            requests.push([options.method,options.url,options.anonymous]);
+            setTimeout(()=>remote?options.onload({status:200,finalUrl:meta,responseText:remote}):options.onerror(),25);
+            return {abort(){}};
+          };
+        },{header,meta:META});
         await p.evaluate(script);
       }
       await p.waitForFunction(()=>window.guide&&q('.rp-walk'));
@@ -72,8 +86,8 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
       assert.ok(await active());
       await p.setViewportSize({width,height});
       await settle();
-      for(let i=1;i<=12;i++){
-        assert.equal(await step(),'Step '+i+' of 12');
+      for(let i=1;i<=13;i++){
+        assert.equal(await step(),'Step '+i+' of 13');
         const checks=await p.evaluate(()=>{
           const spot=q('.rp-spot').getBoundingClientRect(),note=q('.rp-note').getBoundingClientRect();
           const visible=r=>r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
@@ -91,11 +105,11 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
         }
         if(i===3){
           await click('[data-guide=back]');
-          assert.equal(await step(),'Step 2 of 12');
+          assert.equal(await step(),'Step 2 of 13');
           await p.keyboard.press('ArrowRight');
-          assert.equal(await step(),'Step 3 of 12');
+          assert.equal(await step(),'Step 3 of 13');
         }
-        if(i===12)assert.equal(await p.evaluate(()=>q('[data-guide=next]').textContent),'Finish');
+        if(i===13)assert.equal(await p.evaluate(()=>q('[data-guide=next]').textContent),'Finish');
         await click(next);
       }
       assert.equal(await active(),false);
@@ -103,6 +117,7 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
       assert.equal(await p.evaluate(()=>q('[data-setting=enabled]').checked),true);
       assert.equal(await p.evaluate(()=>q('.rp-summon').disabled),false);
       if(mode==='preview'){
+        assert.ok(await p.evaluate(()=>q('.rp-offline')&&!q('[data-update-check]')&&!q('[data-update-link]')));
         assert.equal(await p.evaluate(k=>localStorage.getItem('preview/'+k),seen),'true');
         await p.reload();
         await p.waitForFunction(()=>window.guide&&!q('.rp-strip').hidden);
@@ -112,7 +127,7 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
         if(!mode)assert.equal(await p.evaluate(()=>window.scrollY),610);
       }
       await p.close();
-      console.log('All 12 highlights passed at '+width+'x'+height+' '+mode);
+      console.log('All 13 highlights passed at '+width+'x'+height+' '+mode);
     }
 
     const {p,click,active,menu,step}=await launch(previous);
@@ -128,7 +143,7 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
     await click('.rp-tutorial');
     for(let i=0;i<4;i++)await click(next);
     await p.keyboard.press('ArrowLeft');
-    assert.equal(await step(),'Step 4 of 12');
+    assert.equal(await step(),'Step 4 of 13');
     await click('[data-guide=skip]');
     assert.equal(await active(),false);
     assert.deepEqual(await p.evaluate(()=>[q('.rp-book').hidden,q('[aria-selected=true]').id,
@@ -177,6 +192,42 @@ const previous={[prefs]:{enabled:true,scale:1.55,frequency:'off',interact:false,
       }
       await f.p.close();
     }
+    // Exercise the shipped checker with a newer header, an outage and recovery.
+    const u=await launch({...previous,[seen]:true},'updates');
+    const page=u.p;
+    await page.waitForFunction(()=>!q('.rp-badge').hidden);
+    assert.deepEqual(await page.evaluate(()=>requests),[['GET',META,true]]);
+    await u.click('.rp-launch');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('End');
+    assert.equal(await page.evaluate(()=>q('[aria-selected=true]').id),'rp-tab-updates');
+    assert.deepEqual(await page.evaluate(()=>[q('.rp-versions strong').textContent,
+      q('[data-update-link]').href,q('[data-update-latest]').textContent]),['v'+version,INSTALL,'v9.0.0']);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(()=>q('[aria-selected=true]').id),'rp-tab-patrol');
+    await u.click('#rp-tab-updates');
+    await u.click('[data-update-auto]');
+    assert.equal(await page.evaluate(()=>store['rengoku:updates:auto']),false);
+    await page.evaluate(()=>{remote=null;});
+    await u.click('[data-update-check]');
+    await page.waitForFunction(()=>q('[data-update-status]').textContent.includes('Couldn’t'));
+    assert.equal(await page.evaluate(()=>q('.rp-badge').hidden),false);
+    await page.evaluate(header=>{remote=header;},header);
+    await u.click('.rp-close');
+    await page.evaluate(()=>menus['Rengoku: check for updates']());
+    await page.waitForFunction(()=>q('.rp-badge').hidden);
+    assert.equal(await page.evaluate(()=>q('[aria-selected=true]').id),'rp-tab-updates');
+    assert.equal(await page.evaluate(()=>requests.length),3);
+    assert.equal(await page.evaluate(()=>q('[data-update-status]').textContent),'You’re up to date.');
+    await page.evaluate(()=>{
+      const key='rengoku:updates:result';
+      store[key]={time:Date.now(),latest:'8.0.0'};
+      watchers[key](key,null,store[key],true);
+    });
+    assert.equal(await page.evaluate(()=>q('.rp-badge').hidden),false);
+    assert.deepEqual(await page.evaluate(k=>store[k],prefs),previous[prefs]);
+    await page.close();
+    console.log('Daily check, crest badge, navigation, opt-out, offline, manual recovery and shared results passed.');
     assert.deepEqual(errors,[]);
     console.log('Replay, exit, state restoration, Dojo controls, pause, site isolation and motion settings passed.');
   } finally {await browser.close();}

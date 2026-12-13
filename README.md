@@ -18,7 +18,7 @@ Aseerr / slllky’s collection of **14 Tampermonkey scripts**, organized by what
 | Browser Companions | [Adventure Time — Ooo Crew](companions/ooo-crew/) | 1.3.0 | [.user.js](companions/ooo-crew/Adventure-Time-Ooo-Crew.user.js) |
 | Browser Companions | [Beat — Browser Skater](companions/beat/) | 4.2.0 | [.user.js](companions/beat/Beat-Browser-Skater.user.js) |
 | Browser Companions | [Jake — Stretch Walker](companions/jake/) | 2.0.1 | [.user.js](companions/jake/Jake-Stretch-Walker.user.js) |
-| Browser Companions | [Rengoku — Bottom Patrol](companions/rengoku/) | 2.1.0 | [.user.js](companions/rengoku/Rengoku-Bottom-Patrol.user.js) |
+| Browser Companions | [Rengoku — Bottom Patrol](companions/rengoku/) | 2.2.0 | [.user.js](companions/rengoku/Rengoku-Bottom-Patrol.user.js) |
 | Browser Companions | [RIFT — Cozy Companion](companions/rift/) | 1.2.0 | [.user.js](companions/rift/RIFT-Cozy-Companion.user.js) |
 | Custom Cursors | [Car Drift Cursor](cursors/car-drift/) | 1.0.1 | [.user.js](cursors/car-drift/Car-Drift-Cursor.user.js) |
 | Custom Cursors | [Sword Cursor - Three Spin Blades](cursors/sword/) | 1.0.0 | [.user.js](cursors/sword/Sword-Cursor.user.js) |
@@ -47,7 +47,7 @@ For Ooo Crew, choose **Update** on the existing entry to keep your crew and post
 
 For Beat, update the existing entry to keep your settings, high score and District tour progress. Open the cassette and choose **Tutorial** to replay the [Beat FM spotlight tutorial](companions/beat/#spotlight-tutorial).
 
-For Rengoku, update the existing entry and reload a page. Open the flame crest → **Tutorial** to replay the [spotlight guide](companions/rengoku/#spotlight-tutorial), or choose **Dojo → Watch all five** for the [flame showcase](companions/rengoku/docs/flame-showcase.mp4).
+For Rengoku, update the existing entry and reload the page. Choose **flame crest → Updates** to [check for updates](companions/rengoku/#updates) or manage daily checks. Use **Tutorial** to replay the [spotlight guide](companions/rengoku/#spotlight-tutorial) or **Dojo → Watch all five** for the [flame showcase](companions/rengoku/docs/flame-showcase.mp4).
 
 For Pokémon, export your save before updating and replace the code in the existing Tampermonkey entry to retain that entry’s storage. Its automatic update URLs are disabled in this version. See the [Pokémon notes](games/pokemon-tampermonkey-edition/) for Allova animations, the offline Dex, sprite recovery, save migration and multiplayer setup.
 

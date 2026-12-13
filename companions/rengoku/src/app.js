@@ -21,9 +21,13 @@
   function write(key, value) {
     local.set(key, value);
     try {
-      if (!PATROL_PREVIEW && typeof GM_setValue === 'function') GM_setValue(key, value);
+      if (!PATROL_PREVIEW && typeof GM_setValue === 'function') {
+        GM_setValue(key, value);
+        return true;
+      }
       else if (PATROL_PREVIEW && (key === prefsKey || key === guideKey)) localStorage.setItem('preview/' + key, JSON.stringify(value));
     } catch { /* This tab can continue without persistence. */ }
+    return false;
   }
   const getSettings = () => PatrolEngine.normalize(read(prefsKey, {enabled:!read('rengoku:hidden:v1', false)}));
   const host = document.createElement('div');
@@ -64,7 +68,11 @@
     if(active&&active!==document.body&&active!==document.documentElement)return;
     startTutorial();
   }
+  const updates=PatrolUpdates.create({
+    current:/*PATROL_VERSION*/null,preview:PATROL_PREVIEW,read,write,foreground
+  });
   const panel = PatrolPanel.mount(root, {
+    updates,
     settings:world.settings,
     demonNames:Object.fromEntries(Object.entries(PatrolEngine.species).map(([id,value])=>[id,value.name])),
     moves:PatrolEngine.moves, flames:PatrolEngine.flames,
@@ -170,29 +178,40 @@
   },{passive:true});
   window.addEventListener('focus',claim);
   window.addEventListener('focus',offerTutorial);
+  window.addEventListener('focus',updates.schedule);
   window.addEventListener('blur',leave);
+  window.addEventListener('blur',updates.pause);
   window.addEventListener('resize',resize);
   window.visualViewport?.addEventListener('resize',resize);
-  function visibility() { if(foreground())claim();else leave(); }
+  function visibility() { if(foreground())claim();else leave();updates.schedule(); }
   document.addEventListener('visibilitychange',visibility);
   document.addEventListener('visibilitychange',offerTutorial);
   document.addEventListener('fullscreenchange',visibility);
-  window.addEventListener('pagehide',()=>{away=true;panel.tutorial?.finish();leave();});
-  window.addEventListener('pageshow',()=>{away=false;claim();});
+  window.addEventListener('pagehide',()=>{away=true;updates.pause();panel.tutorial?.finish();leave();});
+  window.addEventListener('pageshow',()=>{away=false;claim();updates.schedule();});
   media.addEventListener('change',e=>{world.setReduced(e.matches);paint();});
   if (!PATROL_PREVIEW && typeof GM_addValueChangeListener==='function') {
+    for(const key of [PatrolUpdates.AUTO,PatrolUpdates.RESULT]){
+      GM_addValueChangeListener(key,(_k,_o,_value,remote)=>{if(remote)updates.sync();});
+    }
     GM_addValueChangeListener(prefsKey,(_k,_o,value,remote)=>{if(remote)apply(PatrolEngine.normalize(value),false);});
     GM_addValueChangeListener(ownerKey,(_k,_o,value,remote)=>{
       if(remote && owned && value?.id!==tabId) {owned=false;stop();}
     });
   }
   if (!PATROL_PREVIEW && typeof GM_registerMenuCommand==='function') {
+    GM_registerMenuCommand('Rengoku: check for updates',()=>{
+      if(guiding)panel.tutorial.finish();
+      panel.openUpdates();
+      updates.check();
+    });
     GM_registerMenuCommand('Rengoku: field manual',()=>{if(!guiding)panel.open();});
     if(panel.tutorial)GM_registerMenuCommand('Rengoku: guided tutorial',startTutorial);
     GM_registerMenuCommand('Rengoku: show / hide',()=>!guiding&&apply({...getSettings(),enabled:!world.settings.enabled}, true));
     GM_registerMenuCommand('Rengoku: summon demon',()=>!guiding&&summon());
     GM_registerMenuCommand('Rengoku: extra action',()=>!guiding&&perform());
   }
+  updates.schedule();
   async function decode(data) {
     const bytes=Uint8Array.from(atob(data), c=>c.charCodeAt(0));
     if(typeof createImageBitmap==='function') {
