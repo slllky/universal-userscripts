@@ -1,6 +1,6 @@
 # Adventure Time — Ooo Crew
 
-**Version 1.3.0** · A universal, self-contained companion crew for Tampermonkey.
+**Version 1.3.1** · A universal, self-contained companion crew for Tampermonkey.
 
 Finn and Jake celebrate together. Marceline plays a tiny concert. Gunter makes off with Jake’s snack. Eighteen selectable companions share the bottom of your browser, with real sprite frames, individual activities, coordinated scenes, and a small illustrated field guide.
 
@@ -16,17 +16,25 @@ Invite **Earl of Lemongrab** in **The crew** to try **Royal inspection** or **Un
 
 [Browse Lemongrab’s approved sprites](https://github.com/slllky/tampermonkey-art/tree/main/approved/ooo-crew/lemongrab) and [see the returning cast in motion](https://github.com/slllky/tampermonkey-art/tree/main/review/ooo-crew).
 
+## One active tab
+
+The crew follows the visible page that has keyboard focus, even across websites or side-by-side browser windows. Switch tabs or close the current one and the newly focused page takes over. If you move to another app or focus the browser’s address bar, the crew waits until you return to a webpage.
+
+Inactive pages hide the launcher and guide, stop sound and animation, and release any drag or pending placement. Returning to a tab resumes its own scene or tutorial step. Your manual pause and site snooze still apply. Tampermonkey shares an anonymous focus signal across sites using the existing storage permissions. It contains no URL or page content.
+
+After updating, reload tabs that already had the previous version running.
+
 ## Spotlight tutorial
 
-The first time you use version 1.3.0, a ten-step tour highlights the controls in the field guide. It also appears for existing players after updating. Use **Continue** and **Back** or the arrow keys. **Skip tutorial** and **Esc** both leave the tour. The crew pauses while you look around. Your lineup, preferences and postcards stay as you left them.
+A ten-step tour highlights the controls in the field guide on first use. If you already saw it in 1.3.0, it stays dismissed after updating. Use **Continue** and **Back** or the arrow keys. **Skip tutorial** and **Esc** both leave the tour. The crew pauses while you look around. Your lineup, preferences and postcards stay as you left them.
 
-To replay, open **OOO → Tutorial** in the guide footer or choose **Ooo Crew — guided tutorial** in Tampermonkey’s menu. You return to the same chapter and scroll position when you finish. Automatic startup waits for a visible tab and avoids snoozed sites, focused text fields and open page dialogs.
+To replay, open **OOO → Tutorial** in the guide footer or choose **Ooo Crew — guided tutorial** in Tampermonkey’s menu. You return to the same chapter and scroll position when you finish. Automatic startup waits for a visible, focused tab and avoids snoozed sites, focused text fields and open page dialogs.
 
 ## Updates
 
 Open the install link below and choose **Update** on the existing Ooo Crew entry to keep your party and postcards. If you already have version 1.2.0, you can also check for updates from the field guide.
 
-**Your world → Field guide updates** shows your update status and offers **Check for updates**. By default the crew checks a small version file on GitHub when a page opens or becomes visible, at most once a day across tabs under normal use. A newer version triggers a notice and an install link. Turn off **Daily update notices** to check manually. Tampermonkey also has its own native update controls.
+**Your world → Field guide updates** shows your update status and offers **Check for updates**. By default the crew checks a small version file on GitHub when a page gains focus, at most once a day across tabs under normal use. A newer version triggers a notice and an install link. Turn off **Daily update notices** to check manually. Tampermonkey also has its own native update controls.
 
 ## Install
 
@@ -103,4 +111,4 @@ npm run test:render
 
 Building needs only Node; the two development dependencies are for DOM and canvas checks. The preview and userscript are generated from the same `src/` and `assets/` inputs. The optional Python extraction tool documents how the supplied sheets were selected and cleaned; it is not needed for normal builds.
 
-[TESTING.md](TESTING.md) records the checks and remaining limits. The tour was tested in Chromium and Firefox with simulated Tampermonkey APIs. Installation in a live extension remains unverified. Browser-internal pages and extension-store restrictions remain outside ordinary universal matching.
+[TESTING.md](TESTING.md) records the checks and remaining limits. The tour and active-tab handoff were tested in Chromium and Firefox with simulated focus and Tampermonkey APIs. Installation in a live extension remains unverified. Browser-internal pages and extension-store restrictions remain outside ordinary universal matching.

@@ -51,7 +51,7 @@ function mountOooTutorial(options) {
   const get = selector => dialog.querySelector(selector);
   const card = get('.tour-card'), spot = get('.tour-spot');
   const next = get('[data-tour="next"]'), back = get('[data-tour="back"]');
-  let index = 0, previous = null, frame = 0;
+  let index = 0, previous = null, frame = 0, suspended = false;
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   function place() {
     if (!previous) return;
@@ -92,7 +92,7 @@ function mountOooTutorial(options) {
     spot.style.setProperty('--tip', (side ? clamp(cy-y,18,ch-18)+y-top : clamp(cx-x,18,cw-18)+x-left)+'px');
   }
   function refresh() {
-    if (previous && !frame) frame = requestAnimationFrame(() => { frame = 0; place(); });
+    if (previous && !suspended && !frame) frame = requestAnimationFrame(() => { frame = 0; place(); });
   }
   const observer = typeof ResizeObserver==='function' ? new ResizeObserver(refresh) : null;
   function setBook(show) {
@@ -115,14 +115,38 @@ function mountOooTutorial(options) {
     place();
     if (root.activeElement !== back || back.disabled) next.focus({preventScroll:true});
   }
-  function finish() {
-    if (!previous) return;
-    const saved = previous;
-    previous = null;
+  function unwatch() {
     observer?.disconnect();
     window.removeEventListener('resize', refresh);
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+  }
+  function watch() {
+    window.addEventListener('resize', refresh);
+    observer?.observe(card);
+    observer?.observe(book);
+  }
+  // A hidden modal would still make the website inert. Release it between visits.
+  function suspend() {
+    if (!previous || suspended) return;
+    suspended = true;
+    unwatch();
+    if (dialog.open) dialog.close();
+  }
+  function resume() {
+    if (!suspended) return;
+    suspended = false;
+    if (!canStart()) return finish();
+    try { dialog.showModal(); } catch { return finish(); }
+    watch();
+    place();
+  }
+  function finish() {
+    if (!previous) return;
+    const saved = previous;
+    previous = null;
+    suspended = false;
+    unwatch();
     if (page.id !== 'page-'+saved.tab) selectTab(saved.tab);
     setBook(saved.open);
     page.scrollTop = saved.scroll;
@@ -145,9 +169,7 @@ function mountOooTutorial(options) {
     root.host.setAttribute('data-touring','');
     onToggle(true);
     show(0);
-    window.addEventListener('resize', refresh);
-    observer?.observe(card);
-    observer?.observe(book);
+    watch();
     write(seen, true);
     return true;
   }
@@ -161,7 +183,7 @@ function mountOooTutorial(options) {
     if (action === 'skip') finish();
   });
   dialog.addEventListener('cancel', event => { event.preventDefault(); finish(); });
-  dialog.addEventListener('close', () => { if (!dialog.open) finish(); });
+  dialog.addEventListener('close', () => { if (!dialog.open && !suspended) finish(); });
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -170,5 +192,5 @@ function mountOooTutorial(options) {
       if (!event.repeat) event.key === 'ArrowRight' ? advance() : retreat();
     }
   });
-  return {start, refresh, finish, auto:() => !read(seen,false) && start()};
+  return {start, refresh, finish, suspend, resume, auto:() => !read(seen,false) && start()};
 }

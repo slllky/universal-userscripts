@@ -9,6 +9,7 @@
 :host([data-theme=candy]){--ink:#643c51;--paper:#fff1e8;--paper2:#f0d9d6;--accent:#a45c7a;--soft:#f1cad6;--line:#d2a7b4}
 :host([data-theme=night]){color-scheme:dark!important;--ink:#eadfc3;--paper:#29313a;--paper2:#20282f;--accent:#c3a0bd;--soft:#424451;--line:#62616b}
 :host([data-theme=night]) .cover,:host([data-theme=night]) .launcher{background:#242a31;color:#eadfc3;border-color:#eadfc3}:host([data-theme=night]) .cover{border-bottom-color:#c3a0bd}:host([data-theme=night]) .join[aria-pressed=true],:host([data-theme=night]) .tool-row button[aria-pressed=true]{color:#252b32}
+:host([data-active=false]){display:none!important}
 :host([data-suspended=true]) .stage,:host([data-suspended=true]) .hit{display:none!important}
 @keyframes book-in{from{opacity:0;transform:translateY(9px) rotate(-1deg)}to{opacity:1;transform:translateY(0) rotate(0)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

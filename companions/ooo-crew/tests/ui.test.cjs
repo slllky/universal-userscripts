@@ -129,3 +129,49 @@ test('field guide checks GitHub metadata, announces one release and opens the ma
   await flush();
   assert.match(f.query('[data-update-status]').textContent,/latest published/);
 });
+
+test('only the focused page can animate, handle shortcuts or start a placement',async()=>{
+  const f=await fixture();
+  const {document,window,query,fire,rafs,storage,listeners}=f;
+  const key='ooo-crew.focus.v1';
+  const host=document.getElementById('aseerr-ooo-crew');
+  let focused=true;
+  document.hasFocus=()=>focused;
+  const first=storage.get(key);
+  assert.ok(first);
+  f.click('.close');
+  focused=false;
+  fire(window,'blur');
+  assert.equal(host.dataset.active,'false');
+  assert.equal(rafs.size,0);
+  assert.equal(query('.stage').width,1);
+  fire(window,'keydown',{altKey:true,shiftKey:true,code:'KeyO'});
+  fire(document,'visibilitychange');
+  fire(window,'resize');
+  f.click('.launcher');
+  assert.ok(query('.book').hidden);
+  assert.equal(rafs.size,0);
+  focused=true;
+  fire(window,'focus');
+  const latest=storage.get(key);
+  assert.notEqual(latest,first);
+  listeners.get(key)(key,latest,first,true);
+  assert.equal(host.dataset.active,'true','ignore an outdated takeover');
+  assert.equal(rafs.size,1);
+  storage.set(key,'other-tab');
+  listeners.get(key)(key,latest,'other-tab',true);
+  assert.equal(host.dataset.active,'false');
+  assert.equal(rafs.size,0);
+  fire(window,'focus');
+  for(let n=0;n<12;n++) {fire(window,'blur');fire(window,'focus');}
+  assert.equal(rafs.size,1);
+  assert.equal(host.dataset.active,'true');
+  assert.equal(query('.stage').width,1000);
+});
+
+test('foreground fallback works when value change notifications are unavailable',async()=>{
+  const f=await fixture({GM_addValueChangeListener:undefined});
+  assert.equal(f.storage.has('ooo-crew.focus.v1'),false);
+  f.fire(f.window,'blur');assert.equal(f.rafs.size,0);
+  f.fire(f.window,'focus');assert.equal(f.rafs.size,1);
+});

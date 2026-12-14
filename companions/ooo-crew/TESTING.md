@@ -1,6 +1,10 @@
-# Ooo Crew 1.3.0 validation
+# Ooo Crew 1.3.1 validation
 
-All 73 Node test entries passed against the compiled release. The tests run with Node, LinkeDOM and native canvas. A separate render pass exercised 96 combinations of state, size and Marceline style, all nine group scenes, and all 284 packed sprite frames.
+All 77 Node test entries passed against the compiled release. The tests run with Node, LinkeDOM and native canvas. A separate render pass exercised 96 combinations of state, size and Marceline style, all nine group scenes, and all 284 packed sprite frames.
+
+## One active tab
+
+The [handoff check](tests/single-tab.cjs) runs two pages on different origins in Chromium and Firefox. It simulates focus, visibility and Tampermonkey storage notifications because headless browsers can report both pages as focused. It checks that the inactive page has no visible launcher, modal or scheduled animation, including when a blur event is missed. It also exercises delayed notifications, tutorial resumption, canceled placement, manual pause, page cache restoration, closing a page and rapid switches. Node tests cover delayed update checks and operation without storage notifications.
 
 ## Spotlight walkthrough
 
@@ -33,6 +37,8 @@ For the optional browser checks, install Playwright and both browsers in your de
 ```sh
 node tests/tutorial.cjs
 node tests/tutorial.cjs --firefox
+node tests/single-tab.cjs
+node tests/single-tab.cjs --firefox
 ```
 
 The test dependencies are used in development. The installed userscript bundles its JavaScript and artwork.

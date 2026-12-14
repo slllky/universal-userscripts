@@ -54,7 +54,7 @@ const OooUpdates = (() => {
       } catch { fail(); }
     });
   }
-  function create({ current, preview, read, write, notify,
+  function create({ current, preview, read, write, notify, isActive = () => true,
     request = typeof GM_xmlhttpRequest === 'function' ? requestVersion : null,
     now = Date.now,
     settle = () => new Promise(resolve => setTimeout(resolve, 150 + Math.random() * 250))
@@ -65,7 +65,7 @@ const OooUpdates = (() => {
     function available() { const v = result().latest; return newer(v, current) ? v : ''; }
     function announceAvailable() {
       const version = available();
-      if (version && enabled() && read(NOTIFIED, '') !== version) {
+      if (isActive() && version && enabled() && read(NOTIFIED, '') !== version) {
         if (write(NOTIFIED, version)) notify('Ooo Crew ' + version + ' is ready. Open Your world for the update.');
       }
     }
@@ -87,7 +87,7 @@ const OooUpdates = (() => {
     }
     async function run(manual) {
       const cached = result(), time = now();
-      if (preview || !request || (!manual && !enabled())) return;
+      if (!isActive() || preview || !request || (!manual && !enabled())) return;
       if (!manual && fresh(cached.time, time, DAY)) { announceAvailable(); return; }
       const existing = read(LEASE, null);
       if (existing && fresh(existing.time, time, LEASE_MS)) {
@@ -101,7 +101,7 @@ const OooUpdates = (() => {
         // Give simultaneously opened sites time to observe the shared reservation.
         await settle();
         if (read(LEASE, null)?.token !== token) return;
-        if (!manual && !enabled()) { write(LEASE, null); return; }
+        if (!isActive() || (!manual && !enabled())) { write(LEASE, null); return; }
       }
       feedback = 'Checking GitHub for an update…';
       paint();
@@ -127,7 +127,7 @@ const OooUpdates = (() => {
     function markup() {
       return '<section data-update-panel><strong>Field guide updates</strong>' +
         '<p class="muted" data-update-status role="status"></p>' +
-        (preview ? '' : '<label class="check-row"><input type="checkbox" data-update-auto data-focus="update-auto"><span>Daily update notices<small>Check the version on GitHub when a page opens or becomes visible.</small></span></label>' +
+        (preview ? '' : '<label class="check-row"><input type="checkbox" data-update-auto data-focus="update-auto"><span>Daily update notices<small>Check the version on GitHub from the focused tab.</small></span></label>' +
         '<button class="wide" type="button" data-update-check data-focus="update-check">Check for updates</button>' +
         '<p class="credit"><a data-update-link href="' + INSTALL + '" target="_blank" rel="noopener noreferrer">Open the published script ↗</a></p>') + '</section>';
     }

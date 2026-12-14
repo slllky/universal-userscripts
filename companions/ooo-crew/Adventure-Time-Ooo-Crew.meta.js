@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Adventure Time — Ooo Crew
 // @namespace    aseerr-adventure-time-ooo-crew
-// @version      1.3.0
+// @version      1.3.1
 // @description  Adventure Time companions, sprite animations, group adventures, draggable friends, snacks, and a customizable Ooo field guide.
 // @author       Aseerr / slllky (compilation); sprite credits in companions/ooo-crew/assets/README.md
 // @match        https://*/*

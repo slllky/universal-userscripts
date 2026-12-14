@@ -84,3 +84,34 @@ test('disabling notices while a tab waits for the lease releases it for a manual
   const manual=f.updater.check();resume();await manual;
   assert.equal(f.count(),1);
 });
+
+test('losing focus during the update reservation cancels the pending automatic request',async()=>{
+  let active=true, proceed;
+  const f=fixture({isActive:()=>active,settle:()=>new Promise(resolve=>{proceed=resolve;})});
+  const pending=f.updater.auto();
+  active=false;
+  proceed();
+  await pending;
+  assert.equal(f.memory.get('ooo-crew.updates.lease'),null);
+  await f.updater.auto();
+  assert.equal(f.count(),0);
+  assert.deepEqual(f.notices,[]);
+  active=true;
+  const retry=f.updater.auto();
+  proceed();await retry;
+  assert.equal(f.count(),1);
+  assert.equal(f.notices.length,1);
+});
+
+test('an in-flight result can be cached but its notice waits for the foreground',async()=>{
+  let active=true, reply;
+  const f=fixture({isActive:()=>active,request:()=>new Promise(resolve=>{reply=resolve;})});
+  const pending=f.updater.auto();
+  await new Promise(resolve=>setImmediate(resolve));
+  active=false;
+  reply('1.10.1');await pending;
+  assert.equal(f.memory.get('ooo-crew.updates.result').latest,'1.10.1');
+  assert.equal(f.notices.length,0);
+  active=true;await f.updater.auto();
+  assert.equal(f.notices.length,1);
+});

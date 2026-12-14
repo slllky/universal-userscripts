@@ -1,5 +1,11 @@
 # Changes
 
+## 1.3.1
+
+- Run Ooo Crew only on the focused webpage across tabs and windows. Hide the other launchers, release inactive drawing buffers and stop sound immediately.
+- Resume the current tutorial step on return. Preserve manual pause, party preferences, postcards and site snoozes.
+- Wait for focus before decoding sprites or starting automatic update checks.
+
 ## 1.3.0
 
 - Add a ten-step spotlight tutorial for the launcher and all four field guide chapters. It runs once, with replay available from the guide footer and the Tampermonkey menu.

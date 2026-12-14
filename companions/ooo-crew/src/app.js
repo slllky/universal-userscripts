@@ -13,6 +13,7 @@
   const initialViewport=viewport();
   const world=new OooCore.World(settings,initialViewport.width,initialViewport.height);
   const host=document.createElement('div');host.id=HOST;
+  host.dataset.active='false';
   host.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important;z-index:2147483646!important;isolation:isolate!important;font-family:Verdana,sans-serif!important;font-size:13px!important;color:var(--ink)!important;';
   const root=host.attachShadow({mode:'closed'});document.documentElement.append(host);
   const style=document.createElement('style');style.textContent=__STYLES__;root.append(style);
@@ -28,10 +29,11 @@
   const canvas=$('.stage'),ctx=canvas.getContext('2d'),book=$('.book'),page=$('.page'),launcher=$('.launcher'),hitLayer=$('.hit-layer'),banner=$('.tool-banner');
   const media=matchMedia('(prefers-reduced-motion: reduce)');world.systemReduced=media.matches;
   let assets,raf=0,last=0,lastPaint=0,tab='crew',playMode=false,tool=null,dragging=null,toastTimer=0,audioContext=null,tones=[],disposed=false,statusText='',assetFailure=false;
-  let touring=false;
+  let touring=false,active=false,away=false,loading=false,queuedMenu=null;
+  const foreground=()=>!disposed&&!away&&!document.hidden&&document.hasFocus?.()!==false;
   const tutorial=mountOooTutorial({
     root, book, page, launcher, preview:PREVIEW, read, write, selectTab,
-    canStart:()=>!!assets&&!disposed&&!dragging&&!document.hidden&&!document.fullscreenElement&&!document.querySelector('dialog[open]'),
+    canStart:()=>active&&!!assets&&!disposed&&!dragging&&!document.hidden&&!document.fullscreenElement&&!document.querySelector('dialog[open]'),
     onToggle(active){
       touring=active;
       last=0;
@@ -42,10 +44,10 @@
   const hitButtons=new Map();
   const escaped=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const siteHidden=()=>settings.hiddenSites.includes(location.hostname);
-  const suspended=()=>document.hidden||!!document.fullscreenElement||siteHidden()||!settings.enabled||assetFailure;
+  const suspended=()=>!active||document.hidden||!!document.fullscreenElement||siteHidden()||!settings.enabled||assetFailure;
   function announce(message){$('.sr-only').textContent=message;}
   function toast(message){$('.toast').textContent=message;$('.toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('.toast').hidden=true,4200);announce(message);}
-  const updates=OooUpdates.create({current:__VERSION__,preview:PREVIEW,read,write,notify:toast});
+  const updates=OooUpdates.create({current:__VERSION__,preview:PREVIEW,read,write,notify:toast,isActive:()=>active});
   function actionButtons(id,def) {
     const invited=!!world.actor(id);
     const actions=id==='lemongrab' ? OooCore.newActions(id) : ['signature',...OooCore.newActions(id)];
@@ -109,12 +111,16 @@
   function drawPortraits(){if(!assets)return;for(const el of $$('[data-portrait]')){const id=el.dataset.portrait;const art=id==='marceline'&&settings.marcelineArt==='archive'?'archive':id;const c=el.getContext('2d');c.clearRect(0,0,118,130);c.imageSmoothingEnabled=false;OooRender.sprite(c,assets.atlas,assets.frames,assets.frames.animations[art+'.idle'][0],59,124,1.35);}}
   function setTool(next){tool=next;canvas.style.pointerEvents=tool?'auto':'none';canvas.style.cursor=tool?'crosshair':'default';banner.hidden=!tool;banner.textContent=tool==='snack'?'Click anywhere to drop a snack · Esc cancels':'Click a gathering spot · Esc cancels';}
   function paint(){
-    if(!assets||disposed)return;
+    if(!assets||disposed||!active)return;
     if(suspended()){ctx.clearRect(0,0,world.width,world.height);for(const button of hitButtons.values())button.hidden=true;return;}
     const poses=OooRender.draw(ctx,world,assets)||[];
     for(const[a,p]of poses){let b=hitButtons.get(a.id);if(!b){b=document.createElement('button');b.className='hit';b.dataset.actor=a.id;b.setAttribute('aria-label',`${OooCore.cast[a.id].name}: tap for a trick, or drag`);b.innerHTML=`<span>${OooCore.cast[a.id].short||OooCore.cast[a.id].name}</span>`;hitLayer.append(b);hitButtons.set(a.id,b);}b.hidden=!playMode||world.paused||!!tool;b.style.width=`${p.width}px`;b.style.height=`${p.height}px`;b.style.left=`${p.bounds[0]}px`;b.style.top=`${p.bounds[1]}px`;}
   }
-  function resize(){const dpr=Math.min(devicePixelRatio||1,2),view=viewport();world.resize(view.width,view.height);canvas.style.width=`${view.width}px`;canvas.style.height=`${view.height}px`;canvas.width=Math.max(1,Math.round(view.width*dpr));canvas.height=Math.max(1,Math.round(view.height*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);paint();}
+  function resize(){
+    if(!active||!assets)return;
+    const dpr=Math.min(devicePixelRatio||1,2),view=viewport();
+    if(view.width!==world.width||view.height!==world.height)world.resize(view.width,view.height);
+    canvas.style.width=`${view.width}px`;canvas.style.height=`${view.height}px`;canvas.width=Math.max(1,Math.round(view.width*dpr));canvas.height=Math.max(1,Math.round(view.height*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);paint();}
   function handleEvents(){for(const event of world.drain()){
     if(event.type==='scene')announce(event.title);
     if(event.type==='performance'&&['concert','batflight'].includes(event.id))playChime();
@@ -123,7 +129,7 @@
     if(event.type==='fed')saveMemory('snack');
     if(event.type==='drag')saveMemory('drag');
   }updateStatus();}
-  function tick(now){raf=0;if(touring)return;if(disposed||suspended()||world.paused){last=0;paint();return;}if(!last)last=now;const dt=(now-last)/1000;last=now;world.step(dt);handleEvents();if(now-lastPaint>=(world.gentle?100:1000/30)){paint();lastPaint=now;}schedule();}
+  function tick(now){raf=0;if(touring||!active)return;if(!foreground()){deactivate();return;}if(disposed||suspended()||world.paused){last=0;paint();return;}if(!last)last=now;const dt=(now-last)/1000;last=now;world.step(dt);handleEvents();if(now-lastPaint>=(world.gentle?100:1000/30)){paint();lastPaint=now;}schedule();}
   function schedule(){if(!touring&&!raf&&assets&&!disposed&&!suspended()&&!world.paused)raf=requestAnimationFrame(tick);}
   function pause(){world.paused=!world.paused;last=0;sync();renderPage(true);paint();schedule();}
   function command(name){
@@ -135,6 +141,7 @@
     if(name==='defaults'){patch({...OooCore.defaults,hiddenSites:settings.hiddenSites});toast('Default crew and preferences restored. Your postcards are safe.');}
   }
   root.addEventListener('click',event=>{
+    if(!active)return;
     const b=event.target.closest('button');if(!b)return;
     if(b===launcher){openBook(book.hidden);return;}if(b.classList.contains('close')){openBook(false);return;}if(b.classList.contains('pause-mini')){pause();return;}
     if(b.dataset.tab){selectTab(b.dataset.tab);return;}
@@ -154,8 +161,8 @@
   const endDrag=(event,canceled=false)=>{if(!dragging||event.pointerId!==dragging.pointer)return;const d=dragging;dragging=null;world.endDrag(d.id);if(!d.moved&&!canceled)world.trick(d.id);handleEvents();paint();};
   hitLayer.addEventListener('pointerup',e=>endDrag(e));hitLayer.addEventListener('pointercancel',e=>endDrag(e,true));hitLayer.addEventListener('lostpointercapture',e=>endDrag(e,true));
   canvas.addEventListener('pointerdown',event=>{if(!tool||event.button!==0)return;event.preventDefault();const chosen=tool;setTool(null);if(chosen==='snack')world.dropSnack(event.clientX);else world.call(event.clientX);handleEvents();paint();});
-  const pointer=event=>{if(event.composedPath().includes(host)||world.gentle)return;world.pointer={x:event.clientX,y:event.clientY,at:world.time};};
-  const keys=event=>{if(touring)return;if(event.altKey&&event.shiftKey&&event.code==='KeyO'&&!event.repeat){event.preventDefault();openBook(book.hidden);}else if(event.key==='Escape'&&(tool||playMode||!book.hidden)){if(dragging){world.endDrag(dragging.id);dragging=null;}setTool(null);playMode=false;if(!book.hidden)openBook(false);paint();updateStatus();}};
+  const pointer=event=>{if(!active||event.composedPath().includes(host)||world.gentle)return;world.pointer={x:event.clientX,y:event.clientY,at:world.time};};
+  const keys=event=>{if(!active||touring)return;if(event.altKey&&event.shiftKey&&event.code==='KeyO'&&!event.repeat){event.preventDefault();openBook(book.hidden);}else if(event.key==='Escape'&&(tool||playMode||!book.hidden)){if(dragging){world.endDrag(dragging.id);dragging=null;}setTool(null);playMode=false;if(!book.hidden)openBook(false);paint();updateStatus();}};
   // Leave focused forms, site dialogs and quiet sites alone. A background
   // installation can still offer its first tour when the user visits the tab.
   let welcomePending=true;
@@ -167,24 +174,116 @@
     if(PREVIEW||first){openBook();write('ooo-crew.welcomed.v1',true);}
     tutorial?.auto();
   }
-  const visibility=()=>{if(!document.hidden){updates.auto();welcome();}last=0;if(suspended()){if(dragging){world.endDrag(dragging.id);dragging=null;}stopSound();}sync();paint();schedule();};
+  async function decode(base64){const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));const blob=new Blob([bytes],{type:'image/png'});if(typeof createImageBitmap==='function')return createImageBitmap(blob);return new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(blob);image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Sprite decode failed'));};image.src=url;});}
+  // The foreground document owns the entire overlay. A fresh, anonymous focus
+  // signal also retires a peer on another origin if its blur event was missed.
+  // It is never a lock to wait on, so a crashed tab cannot block its successor.
+  const FOCUS='ooo-crew.focus.v1';
+  const shared=!PREVIEW&&typeof GM_addValueChangeListener==='function'&&
+    typeof GM_getValue==='function'&&typeof GM_setValue==='function';
+  let ticket='';
+  function deactivate(){
+    if(!active)return;
+    active=false;
+    if(raf)cancelAnimationFrame(raf);
+    raf=last=lastPaint=0;
+    stopSound();
+    if(dragging){
+      const {id,pointer}=dragging;
+      dragging=null;
+      world.endDrag(id);
+      const hit=hitButtons.get(id);
+      if(hit?.hasPointerCapture?.(pointer))hit.releasePointerCapture(pointer);
+    }
+    setTool(null);
+    tutorial?.suspend();
+    clearTimeout(toastTimer);
+    $('.toast').hidden=true;
+    host.dataset.active='false';
+    host.dataset.suspended='true';
+    // Drop the large drawing buffer while retaining this tab's simulation.
+    canvas.width=canvas.height=1;
+  }
+  function ready(){
+    if(!active||!assets)return;
+    if(!foreground()){deactivate();return;}
+    sync();resize();
+    if(!page.firstElementChild)renderPage();
+    tutorial?.resume();
+    if(queuedMenu){
+      const command=queuedMenu;queuedMenu=null;
+      command();
+    }
+    welcome();schedule();updates.auto();
+  }
+  async function loadSprites(){
+    if(loading||assetFailure)return;
+    loading=true;
+    try{
+      const [atlas,jake]=await Promise.all([decode(__ATLAS__),decode(__JAKE__)]);
+      assets={atlas,jake,frames:__FRAMES__};
+    }catch(error){
+      assetFailure=true;sync();
+      toast('Ooo Crew could not decode its bundled sprites. Reinstall the complete userscript and reload.');
+      console.error('[Ooo Crew] Sprite loading failed',error);
+      return;
+    }finally{loading=false;}
+    ready();
+  }
+  function activate(){
+    if(!foreground()){deactivate();return;}
+    if(active)return;
+    active=true;
+    if(shared){
+      ticket=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+      write(FOCUS,ticket);
+    }
+    host.dataset.active='true';
+    if(assets)ready();
+    else loadSprites();
+  }
+  if(shared)GM_addValueChangeListener(FOCUS,(_key,_old,value,remote)=>{
+    // An older notification can arrive after a rapid switch back.
+    if(remote&&active&&value!==ticket&&read(FOCUS,value)===value)deactivate();
+  });
+  window.addEventListener('focus',activate);
+  window.addEventListener('blur',deactivate);
+  window.addEventListener('pagehide',event=>{
+    away=true;queuedMenu=null;deactivate();
+    if(!event.persisted)disposed=true;
+  });
+  window.addEventListener('pageshow',()=>{away=false;activate();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)queuedMenu=null;
+    activate();
+  });
+  document.addEventListener('fullscreenchange',()=>{
+    if(!active)return;
+    last=0;
+    if(document.fullscreenElement){
+      if(dragging){world.endDrag(dragging.id);dragging=null;}
+      stopSound();
+    }
+    sync();paint();schedule();welcome();
+  });
   const reduced=()=>{world.systemReduced=media.matches;if(world.gentle)world.cancelScene();sync();paint();schedule();};
-  window.addEventListener('pointermove',pointer,{passive:true});window.addEventListener('keydown',keys);window.addEventListener('resize',resize,{passive:true});document.addEventListener('visibilitychange',visibility);document.addEventListener('fullscreenchange',visibility);media.addEventListener?.('change',reduced);
+  window.addEventListener('pointermove',pointer,{passive:true});
+  window.addEventListener('keydown',keys);
+  window.addEventListener('resize',resize,{passive:true});
+  media.addEventListener?.('change',reduced);
   if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,value,remote)=>{if(!remote)return;settings=OooCore.sanitize(value);world.apply(settings);sync();if(!book.hidden)renderPage(true);paint();schedule();});
   if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(MEMORY,(_k,_old,value,remote)=>{if(remote){memories=validMemories(value);if(!book.hidden&&tab==='journal')renderPage(true);}});
   if(typeof GM_registerMenuCommand==='function'){
-    GM_registerMenuCommand('Ooo Crew — open field guide',()=>{if(!touring)openBook();});
-    if(tutorial)GM_registerMenuCommand('Ooo Crew — guided tutorial',tutorial.start);
-    GM_registerMenuCommand('Ooo Crew — show / hide',()=>{if(!touring)command('quiet');});
-    GM_registerMenuCommand('Ooo Crew — pause / resume',()=>{if(!touring)pause();});
-    GM_registerMenuCommand('Ooo Crew — snooze / wake this site',()=>{if(!touring)command('snooze');});
+    // Opening the extension popup can briefly take focus from this page.
+    const menu=(name,run)=>GM_registerMenuCommand('Ooo Crew — '+name,()=>{
+      if(touring||disposed||away||document.hidden)return;
+      if(active&&assets)run();else queuedMenu=run;
+    });
+    menu('open field guide',()=>openBook());
+    if(tutorial)menu('guided tutorial',tutorial.start);
+    menu('show / hide',()=>command('quiet'));
+    menu('pause / resume',pause);
+    menu('snooze / wake this site',()=>command('snooze'));
   }
-  window.addEventListener('pagehide',event=>{tutorial?.finish();stopSound();last=0;if(raf)cancelAnimationFrame(raf);raf=0;if(!event.persisted)disposed=true;});
-  window.addEventListener('pageshow',()=>{if(!disposed){last=0;sync();schedule();}});
-  async function decode(base64){const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));const blob=new Blob([bytes],{type:'image/png'});if(typeof createImageBitmap==='function')return createImageBitmap(blob);return new Promise((resolve,reject)=>{const image=new Image(),url=URL.createObjectURL(blob);image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Sprite decode failed'));};image.src=url;});}
-  try{
-    const [atlas,jake]=await Promise.all([decode(__ATLAS__),decode(__JAKE__)]);assets={atlas,jake,frames:__FRAMES__};resize();sync();renderPage();schedule();
-    welcome();
-    if(!document.hidden)updates.auto();
-  }catch(error){assetFailure=true;sync();toast('Ooo Crew could not decode its bundled sprites. Reinstall the complete userscript and reload.');console.error('[Ooo Crew] Sprite loading failed',error);}
+  activate();
 })();
